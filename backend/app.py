@@ -23,14 +23,16 @@ try:
     from .composio_integration import configured as composio_configured
     from .composio_integration import get_session as composio_session
     from .composio_integration import user_id as composio_user_id
-    from .providers import PROVIDERS, stream_chat
+    from .providers import PROVIDERS, call_openai, stream_chat
+    from .tools import TOOL_DEFINITIONS, execute_tool
 except ImportError:
     # Imported as top-level `app` (local uvicorn from the backend directory).
     from auth import COOKIE_NAME, SESSION_TTL, make_token, password_matches, token_is_valid
     from composio_integration import configured as composio_configured
     from composio_integration import get_session as composio_session
     from composio_integration import user_id as composio_user_id
-    from providers import PROVIDERS, stream_chat
+    from providers import PROVIDERS, call_openai, stream_chat
+    from tools import TOOL_DEFINITIONS, execute_tool
 
 BACKEND = Path(__file__).resolve().parent
 ROOT = BACKEND.parent
@@ -88,6 +90,7 @@ class ChatRequest(BaseModel):
     apiKey: str | None = None
     systemPrompt: str | None = None
     temperature: float = Field(default=0.3, ge=0, le=2)
+    use_tools: bool = False
 
 
 @app.get("/api/health")
@@ -213,6 +216,49 @@ async def chat(req: ChatRequest):
 
     async def event_stream():
         try:
+            # Optional tool-decision step for OpenAI-compatible providers.
+            if req.use_tools and cfg["format"] == "openai" and composio_configured():
+                decision = await call_openai(
+                    cfg, messages, model, api_key, req.temperature,
+                    tools=TOOL_DEFINITIONS, tool_choice="auto",
+                )
+                choice = (decision.get("choices") or [{}])[0]
+                assistant_message = choice.get("message") or {}
+                calls = assistant_message.get("tool_calls") or []
+
+                if calls:
+                    for call in calls:
+                        fn = call.get("function") or {}
+                        name = fn.get("name", "")
+                        try:
+                            args = json.loads(fn.get("arguments") or "{}")
+                        except json.JSONDecodeError:
+                            args = {}
+                        yield "data: " + json.dumps(
+                            {"type": "tool_call", "tool": name, "arguments": args},
+                            ensure_ascii=False,
+                        ) + "\n\n"
+                        result_text = execute_tool(name, args)
+                        yield "data: " + json.dumps(
+                            {"type": "tool_result", "tool": name, "result": result_text[:1200]},
+                            ensure_ascii=False,
+                        ) + "\n\n"
+                        # Some free providers reject raw tool-role messages on the
+                        # follow-up call, so pass the result as plain context.
+                        messages.append({
+                            "role": "user",
+                            "content": (
+                                "Tool result for " + name + ": " + result_text[:4000]
+                            ),
+                        })
+                elif assistant_message.get("content"):
+                    yield "data: " + json.dumps(
+                        {"type": "delta", "text": assistant_message["content"]},
+                        ensure_ascii=False,
+                    ) + "\n\n"
+                    yield "data: [DONE]\n\n"
+                    return
+
             async for event in stream_chat(cfg, messages, model, api_key, req.temperature):
                 yield "data: " + json.dumps(event, ensure_ascii=False) + "\n\n"
         except Exception as exc:  # surface upstream problems in the chat UI

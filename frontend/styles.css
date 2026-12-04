@@ -156,6 +156,15 @@ input[type="range"] {
   cursor: pointer;
 }
 
+.check-label {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px !important;
+  cursor: pointer;
+}
+.check-label input { width: auto; accent-color: var(--accent); }
+
 #keyLink {
   display: inline-block;
   margin-top: 7px;

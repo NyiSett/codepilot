@@ -108,6 +108,36 @@ async def _stream_openai(
                     yield {"type": "delta", "text": text}
 
 
+async def call_openai(
+    cfg: dict[str, Any],
+    messages: list[dict[str, Any]],
+    model: str,
+    api_key: str | None,
+    temperature: float,
+    tools: list[dict[str, Any]] | None = None,
+    tool_choice: str = "auto",
+) -> dict[str, Any]:
+    """Non-streaming OpenAI-compatible call, used for the tool-decision step."""
+    url = cfg["base_url"].rstrip("/") + "/chat/completions"
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    payload: dict[str, Any] = {
+        "model": model,
+        "messages": messages,
+        "temperature": temperature,
+        "stream": False,
+    }
+    if tools:
+        payload["tools"] = tools
+        payload["tool_choice"] = tool_choice
+
+    async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=20.0)) as client:
+        response = await client.post(url, headers=headers, json=payload)
+        await _check(response)
+        return response.json()
+
+
 async def _stream_ollama(
     cfg: dict[str, Any],
     messages: list[dict[str, str]],

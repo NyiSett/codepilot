@@ -20,6 +20,7 @@ const els = {
   keyLink: document.getElementById("keyLink"),
   temperature: document.getElementById("temperature"),
   tempVal: document.getElementById("tempVal"),
+  useTools: document.getElementById("useTools"),
   systemPrompt: document.getElementById("systemPrompt"),
   context: document.getElementById("context"),
   newChat: document.getElementById("newChat"),
@@ -249,6 +250,7 @@ function saveSettings() {
     provider: state.provider,
     model: state.model,
     temperature: els.temperature.value,
+    useTools: els.useTools.checked,
     systemPrompt: els.systemPrompt.value,
     context: els.context.value,
   }));
@@ -261,6 +263,7 @@ function loadSettings() {
     state.model = s.model || "";
     if (s.temperature) els.temperature.value = s.temperature;
     els.tempVal.textContent = els.temperature.value;
+    els.useTools.checked = s.useTools !== false;
     els.systemPrompt.value = s.systemPrompt || DEFAULT_SYSTEM;
     els.context.value = s.context || "";
   } catch (_) {
@@ -340,6 +343,12 @@ function handleSSEChunk(chunk, msg, contentEl) {
   if (event.type === "delta") {
     msg.content += event.text;
     updateBubble(contentEl, msg);
+  } else if (event.type === "tool_call") {
+    msg.content += "\n\n> 🔧 **Tool:** " + event.tool + " · " + JSON.stringify(event.arguments) + "\n";
+    updateBubble(contentEl, msg);
+  } else if (event.type === "tool_result") {
+    msg.content += "> ✅ **Result:** " + String(event.result).replace(/[\r\n]+/g, " ") + "\n";
+    updateBubble(contentEl, msg);
   } else if (event.type === "error") {
     msg.content += "\n\n> **Error:** " + event.message;
     updateBubble(contentEl, msg);
@@ -390,6 +399,7 @@ async function streamAssistant() {
     apiKey: els.apiKey.value.trim() || null,
     systemPrompt: els.systemPrompt.value.trim() || DEFAULT_SYSTEM,
     temperature: parseFloat(els.temperature.value),
+    use_tools: els.useTools.checked,
   };
 
   try {
@@ -466,6 +476,7 @@ function bindEvents() {
     els.tempVal.textContent = els.temperature.value;
     saveSettings();
   });
+  els.useTools.addEventListener("change", saveSettings);
   els.systemPrompt.addEventListener("change", saveSettings);
   els.context.addEventListener("change", saveSettings);
   els.apiKey.addEventListener("change", saveSettings);

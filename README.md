@@ -106,6 +106,7 @@ Free provider model lists change over time. The **Model** field accepts typed-in
 ## Features
 
 - Real-time streaming responses
+- **Tool calling in chat:** enable "Use tools (GitHub)" in the sidebar; the assistant can call read-only GitHub tools (get profile, list repositories) via Composio and answer using real results
 - Markdown rendering with syntax-highlighted code blocks, line numbers and one-click copy
 - **Regenerate** button on every assistant reply
 - Light/dark theme toggle (remembered across visits)
