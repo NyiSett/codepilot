@@ -199,6 +199,12 @@ async def chat(req: ChatRequest):
 
     model = (req.model or cfg["default_model"]).strip()
     system = (req.systemPrompt or DEFAULT_SYSTEM_PROMPT).strip()
+    if req.use_tools:
+        system += (
+            " You have access to the listed tools. When the question needs "
+            "GitHub information, call the appropriate tool with function calling "
+            "instead of saying you cannot look it up."
+        )
     messages = [{"role": "system", "content": system}]
     messages.extend(m.model_dump() for m in req.messages)
 
