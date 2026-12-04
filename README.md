@@ -107,6 +107,8 @@ Free provider model lists change over time. The **Model** field accepts typed-in
 
 - Real-time streaming responses
 - **Tool calling in chat:** enable "Use tools (GitHub + Web)" in the sidebar; the assistant can call read-only GitHub tools (get profile, list repositories) via Composio and a free `WEB_SEARCH` tool (Bing with Wikipedia fallback), then answer using real results
+- **File attachments:** click the 📎 button to attach text/code files (up to 10, ~12k chars each); their contents are added to the chat context
+- **Image attachments:** images can be attached too. Reading them requires an optional free `GEMINI_API_KEY` (set in `backend/.env.local` and Render env vars); without it, CodePilot tells you how to enable it
 - Markdown rendering with syntax-highlighted code blocks, line numbers and one-click copy
 - **Regenerate** button on every assistant reply
 - Light/dark theme toggle (remembered across visits)

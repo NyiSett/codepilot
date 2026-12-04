@@ -77,7 +77,11 @@
       <div class="messages" id="messages"></div>
 
       <div class="composer-wrap">
+        <input id="fileInput" type="file" multiple class="hidden"
+               accept=".txt,.py,.js,.ts,.jsx,.tsx,.json,.md,.log,.csv,.html,.css,.java,.go,.rs,.sql,.yml,.yaml,.xml,image/*" />
+        <div id="attachments" class="attachments"></div>
         <div class="composer">
+          <button id="attachBtn" class="attach-btn" type="button" title="Attach files or images">📎</button>
           <textarea id="input" rows="1" placeholder="Ask about code, paste an error, or request a feature…" spellcheck="false"></textarea>
           <button id="send" class="send-btn" title="Send message">➤</button>
         </div>

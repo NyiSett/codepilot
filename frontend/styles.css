@@ -374,6 +374,29 @@ input[type="range"] {
   box-shadow: 0 8px 30px #00000033;
 }
 .composer:focus-within { border-color: var(--accent); }
+.attach-btn {
+  width: 34px; height: 34px; flex-shrink: 0;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  border-radius: 8px;
+  font-size: 15px;
+  cursor: pointer;
+}
+.attach-btn:hover { color: var(--accent); border-color: var(--accent); }
+.attachments { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.attachment-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 16px; padding: 4px 8px 4px 11px;
+  font-size: 11px; color: var(--muted);
+}
+.attachment-chip .remove {
+  border: none; background: var(--surface-2); color: var(--text);
+  width: 16px; height: 16px; border-radius: 50%;
+  cursor: pointer; font-size: 11px; line-height: 1;
+}
+.attachment-chip .remove:hover { color: var(--danger); }
 .composer textarea {
   flex: 1; border: none; background: transparent; resize: none;
   font-family: var(--sans); font-size: 13px; line-height: 1.5;

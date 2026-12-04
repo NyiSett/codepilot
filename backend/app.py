@@ -25,6 +25,7 @@ try:
     from .composio_integration import user_id as composio_user_id
     from .providers import PROVIDERS, call_openai, stream_chat
     from .tools import TOOL_DEFINITIONS, execute_tool
+    from .vision import describe_image
 except ImportError:
     # Imported as top-level `app` (local uvicorn from the backend directory).
     from auth import COOKIE_NAME, SESSION_TTL, make_token, password_matches, token_is_valid
@@ -33,6 +34,7 @@ except ImportError:
     from composio_integration import user_id as composio_user_id
     from providers import PROVIDERS, call_openai, stream_chat
     from tools import TOOL_DEFINITIONS, execute_tool
+    from vision import describe_image
 
 BACKEND = Path(__file__).resolve().parent
 ROOT = BACKEND.parent
@@ -83,6 +85,17 @@ class ChatMessage(BaseModel):
     content: str
 
 
+class Attachment(BaseModel):
+    name: str
+    content: str
+
+
+class ImageAttachment(BaseModel):
+    name: str
+    data: str  # base64, without the data: prefix
+    mime: str = "image/png"
+
+
 class ChatRequest(BaseModel):
     messages: list[ChatMessage]
     provider: str = "pollinations"
@@ -91,6 +104,8 @@ class ChatRequest(BaseModel):
     systemPrompt: str | None = None
     temperature: float = Field(default=0.3, ge=0, le=2)
     use_tools: bool = False
+    attachments: list[Attachment] | None = None
+    images: list[ImageAttachment] | None = None
 
 
 @app.get("/api/health")
@@ -207,6 +222,31 @@ async def chat(req: ChatRequest):
         )
     messages = [{"role": "system", "content": system}]
     messages.extend(m.model_dump() for m in req.messages)
+
+    if req.attachments:
+        blocks = []
+        for item in req.attachments[:10]:
+            text = item.content[:12000]
+            blocks.append("### " + item.name + "\n```\n" + text + "\n```")
+        if blocks:
+            messages.append({
+                "role": "user",
+                "content": "Attached files:\n\n" + "\n\n".join(blocks),
+            })
+
+    if req.images:
+        notes = []
+        for item in req.images[:3]:
+            if len(item.data) > 8_000_000:
+                notes.append("**" + item.name + "**: image too large to analyze")
+                continue
+            description = describe_image(item.data, item.mime, item.name)
+            notes.append("**" + item.name + "**: " + description)
+        if notes:
+            messages.append({
+                "role": "user",
+                "content": "Attached images:\n\n" + "\n\n".join(notes),
+            })
 
     api_key = req.apiKey or (os.getenv(cfg["key_env"]) if cfg["key_env"] else None)
     if cfg["key_env"] and not api_key:

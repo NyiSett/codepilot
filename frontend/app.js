@@ -36,6 +36,9 @@ const els = {
   messages: document.getElementById("messages"),
   input: document.getElementById("input"),
   send: document.getElementById("send"),
+  attachBtn: document.getElementById("attachBtn"),
+  fileInput: document.getElementById("fileInput"),
+  attachments: document.getElementById("attachments"),
 };
 
 const state = {
@@ -44,6 +47,8 @@ const state = {
   model: "",
   messages: [],
   streaming: false,
+  attachments: [],
+  images: [],
 };
 
 const THEME_KEY = "codepilot.theme.v1";
@@ -74,6 +79,31 @@ function scrollToBottom() {
 function autoGrow() {
   els.input.style.height = "auto";
   els.input.style.height = Math.min(els.input.scrollHeight, 200) + "px";
+}
+
+function renderAttachments() {
+  els.attachments.innerHTML = "";
+  const items = [
+    ...state.attachments.map((a, i) => ({ name: a.name, kind: "file", index: i })),
+    ...state.images.map((a, i) => ({ name: a.name, kind: "image", index: i })),
+  ];
+  for (const item of items) {
+    const chip = document.createElement("span");
+    chip.className = "attachment-chip";
+    chip.textContent = (item.kind === "image" ? "🖼 " : "📄 ") + item.name;
+    const remove = document.createElement("button");
+    remove.className = "remove";
+    remove.type = "button";
+    remove.textContent = "×";
+    remove.title = "Remove attachment";
+    remove.addEventListener("click", () => {
+      if (item.kind === "image") state.images.splice(item.index, 1);
+      else state.attachments.splice(item.index, 1);
+      renderAttachments();
+    });
+    chip.appendChild(remove);
+    els.attachments.appendChild(chip);
+  }
 }
 
 /* ---------------- markdown + highlighting ---------------- */
@@ -400,6 +430,8 @@ async function streamAssistant() {
     systemPrompt: els.systemPrompt.value.trim() || DEFAULT_SYSTEM,
     temperature: parseFloat(els.temperature.value),
     use_tools: els.useTools.checked,
+    attachments: state.attachments.slice(),
+    images: state.images.slice(),
   };
 
   try {
@@ -435,6 +467,9 @@ async function streamAssistant() {
   } finally {
     setStreaming(false);
     updateBubble(lastContent, assistantMsg);
+    state.attachments = [];
+    state.images = [];
+    renderAttachments();
     saveChat();
     if (state.messages.length === 2) {
       els.chatTitle.textContent = state.messages[0].content.slice(0, 42);
@@ -481,6 +516,33 @@ function bindEvents() {
   els.context.addEventListener("change", saveSettings);
   els.apiKey.addEventListener("change", saveSettings);
 
+  els.attachBtn.addEventListener("click", () => els.fileInput.click());
+  els.fileInput.addEventListener("change", () => {
+    const files = Array.from(els.fileInput.files || []);
+    for (const file of files) {
+      if (file.type.startsWith("image/")) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const data = String(reader.result || "").split(",")[1] || "";
+          if (data) state.images.push({ name: file.name, data, mime: file.type || "image/png" });
+          renderAttachments();
+        };
+        reader.readAsDataURL(file);
+      } else {
+        const reader = new FileReader();
+        reader.onload = () => {
+          state.attachments.push({
+            name: file.name,
+            content: String(reader.result || "").slice(0, 20000),
+          });
+          renderAttachments();
+        };
+        reader.readAsText(file);
+      }
+    }
+    els.fileInput.value = "";
+  });
+
   els.send.addEventListener("click", send);
   els.input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
@@ -495,6 +557,9 @@ function bindEvents() {
   els.newChat.addEventListener("click", () => {
     if (state.streaming) return;
     state.messages = [];
+    state.attachments = [];
+    state.images = [];
+    renderAttachments();
     saveChat();
     renderMessages();
     els.chatTitle.textContent = "New conversation";
@@ -568,6 +633,7 @@ async function init() {
   }
   loadChat();
   renderMessages();
+  renderAttachments();
   autoGrow();
   els.input.focus();
 }
