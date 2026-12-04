@@ -7,6 +7,7 @@ TOOL_DEFINITIONS with an OpenAI-compatible function schema.
 from __future__ import annotations
 
 import json
+import uuid
 from typing import Any
 
 from composio_integration import get_session
@@ -58,6 +59,43 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "limit": {"type": "integer", "description": "Number of results (default 5)."},
                 },
                 "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "TINYFISH_MCP_RUN_WEB_AUTOMATION",
+            "description": (
+                "Interact with a website: click, fill forms and accomplish a "
+                "goal in a browser. Requires the TinyFish connection."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string", "description": "Target website URL."},
+                    "goal": {"type": "string", "description": "What to accomplish on the page."},
+                },
+                "required": ["url", "goal"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "FIRECRAWL_CRAWL_V2",
+            "description": (
+                "Crawl a website and return clean markdown content from its "
+                "pages. Use for reading documentation, articles or entire sites."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string", "description": "URL to crawl."},
+                    "limit": {"type": "integer", "description": "Max pages (default 3)."},
+                    "prompt": {"type": "string", "description": "Optional focus prompt."},
+                },
+                "required": ["url"],
             },
         },
     },
@@ -120,9 +158,36 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
                 limit = 5
             return web_search_json(query, max(1, min(limit, 10)))
 
-        result = _dump(get_session().execute(name, arguments=arguments or {}))
+        args = dict(arguments or {})
+        if name == "TINYFISH_MCP_RUN_WEB_AUTOMATION":
+            args["session_id"] = str(uuid.uuid4())
+        result = _dump(get_session().execute(name, arguments=args))
         if not isinstance(result, dict):
             result = {"data": result}
+
+        if name == "TINYFISH_MCP_RUN_WEB_AUTOMATION":
+            return json.dumps(
+                {"log_id": result.get("log_id"), "data": result.get("data")},
+                ensure_ascii=False,
+                default=str,
+            )[:3000]
+
+        if name == "FIRECRAWL_CRAWL_V2":
+            data = result.get("data") or {}
+            pages = data.get("data") or [] if isinstance(data, dict) else []
+            compact = []
+            for page in pages[:5]:
+                if not isinstance(page, dict):
+                    continue
+                meta = page.get("metadata") or {}
+                compact.append({
+                    "url": meta.get("url", ""),
+                    "markdown": str(page.get("markdown", ""))[:800],
+                })
+            return json.dumps(
+                {"log_id": result.get("log_id"), "pages": compact},
+                ensure_ascii=False,
+            )[:3000]
         data = result.get("data", result)
         # Keep tool results compact so the follow-up model call stays small.
         if isinstance(data, dict) and isinstance(data.get("repositories"), list):
