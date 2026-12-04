@@ -1,0 +1,230 @@
+"""AI Coding Assistant — FastAPI backend.
+
+Serves the web UI and exposes a streaming chat API backed by free providers.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from auth import COOKIE_NAME, SESSION_TTL, make_token, password_matches, token_is_valid
+from composio_integration import configured as composio_configured
+from composio_integration import get_session as composio_session
+from composio_integration import user_id as composio_user_id
+from providers import PROVIDERS, stream_chat
+
+BACKEND = Path(__file__).resolve().parent
+ROOT = BACKEND.parent
+FRONTEND = ROOT / "frontend"
+
+# python-dotenv does not load .env.local automatically. Load both files so a
+# project key placed there by the Composio CLI is picked up.
+load_dotenv(BACKEND / ".env")
+load_dotenv(BACKEND / ".env.local")
+
+DEFAULT_SYSTEM_PROMPT = (
+    "You are a precise, expert coding assistant. Help the user write, debug, "
+    "explain, and improve code. When you write code: use the language the user "
+    "is working in, include a short explanation, prefer clear and idiomatic "
+    "solutions, and put complete code inside fenced code blocks with the "
+    "language label. If a request is ambiguous, state your assumptions briefly "
+    "and then give the most useful answer. Be concise but thorough."
+)
+
+app = FastAPI(title="AI Coding Assistant", version="1.0.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+PUBLIC_PATHS = {"/login", "/api/login", "/health", "/api/health"}
+
+
+@app.middleware("http")
+async def password_gate(request: Request, call_next):
+    """Require the shared password cookie for everything except login/health."""
+    path = request.url.path.rstrip("/") or "/"
+    if path in PUBLIC_PATHS or token_is_valid(request.cookies.get(COOKIE_NAME)):
+        return await call_next(request)
+    if path.startswith("/api/"):
+        return JSONResponse({"error": "Password required"}, status_code=401)
+    return RedirectResponse("/login", status_code=303)
+
+
+class LoginRequest(BaseModel):
+    password: str
+
+
+class ChatMessage(BaseModel):
+    role: str
+    content: str
+
+
+class ChatRequest(BaseModel):
+    messages: list[ChatMessage]
+    provider: str = "pollinations"
+    model: str | None = None
+    apiKey: str | None = None
+    systemPrompt: str | None = None
+    temperature: float = Field(default=0.3, ge=0, le=2)
+
+
+@app.get("/api/health")
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/login")
+def login_page():
+    return FileResponse(FRONTEND / "login.html")
+
+
+@app.post("/api/login")
+def login(payload: LoginRequest):
+    if not password_matches(payload.password):
+        return JSONResponse({"error": "Incorrect password"}, status_code=401)
+    response = JSONResponse({"ok": True})
+    response.set_cookie(
+        COOKIE_NAME,
+        make_token(),
+        max_age=SESSION_TTL,
+        httponly=True,
+        samesite="lax",
+        path="/",
+    )
+    return response
+
+
+@app.post("/api/logout")
+def logout():
+    response = JSONResponse({"ok": True})
+    response.delete_cookie(COOKIE_NAME, path="/")
+    return response
+
+
+def _jsonable(value: Any) -> Any:
+    """Convert SDK result objects into JSON-serializable values."""
+    if hasattr(value, "model_dump"):
+        return value.model_dump()
+    # ConnectionRequest exposes the Connect Link as plain attributes.
+    if hasattr(value, "redirect_url"):
+        return {
+            "id": getattr(value, "id", None),
+            "status": getattr(value, "status", None),
+            "redirect_url": getattr(value, "redirect_url", None),
+        }
+    if value is None or isinstance(value, (dict, list, str, int, float, bool)):
+        return value
+    return str(value)
+
+
+@app.get("/api/composio/status")
+def composio_status() -> dict[str, Any]:
+    return {"configured": composio_configured(), "user_id": composio_user_id()}
+
+
+@app.post("/api/composio/connect")
+def composio_connect(payload: dict[str, Any]):
+    toolkit = str(payload.get("toolkit", "")).strip()
+    if not toolkit:
+        return JSONResponse({"error": "toolkit is required"}, status_code=400)
+    try:
+        connection = composio_session().authorize(toolkit=toolkit)
+        return {"success": True, "connection": _jsonable(connection)}
+    except Exception as exc:
+        return JSONResponse({"success": False, "error": str(exc)}, status_code=502)
+
+
+@app.post("/api/composio/execute")
+def composio_execute(payload: dict[str, Any]):
+    tool = str(payload.get("tool", "")).strip()
+    arguments = payload.get("arguments") or {}
+    if not tool:
+        return JSONResponse({"error": "tool is required"}, status_code=400)
+    try:
+        result = composio_session().execute(tool, arguments=arguments)
+        return {"success": True, "result": _jsonable(result)}
+    except Exception as exc:
+        return JSONResponse({"success": False, "error": str(exc)}, status_code=502)
+
+
+@app.get("/api/providers")
+def providers() -> dict[str, dict[str, object]]:
+    """Describe providers so the UI can build its selectors and key fields."""
+    result: dict[str, dict[str, object]] = {}
+    for name, cfg in PROVIDERS.items():
+        env_key = cfg["key_env"]
+        result[name] = {
+            "label": cfg["label"],
+            "models": cfg["models"],
+            "defaultModel": cfg["default_model"],
+            "needsKey": bool(env_key),
+            "keyConfigured": bool(os.getenv(env_key)) if env_key else True,
+        }
+    return result
+
+
+@app.post("/api/chat")
+async def chat(req: ChatRequest):
+    cfg = PROVIDERS.get(req.provider)
+    if not cfg:
+        return JSONResponse(
+            {"error": f"Unknown provider: {req.provider}"}, status_code=400
+        )
+
+    model = (req.model or cfg["default_model"]).strip()
+    system = (req.systemPrompt or DEFAULT_SYSTEM_PROMPT).strip()
+    messages = [{"role": "system", "content": system}]
+    messages.extend(m.model_dump() for m in req.messages)
+
+    api_key = req.apiKey or (os.getenv(cfg["key_env"]) if cfg["key_env"] else None)
+    if cfg["key_env"] and not api_key:
+        return JSONResponse(
+            {
+                "error": (
+                    f"{cfg['label']} needs a free API key. Paste it in the sidebar "
+                    f"or set {cfg['key_env']} in backend/.env."
+                )
+            },
+            status_code=400,
+        )
+
+    async def event_stream():
+        try:
+            async for event in stream_chat(cfg, messages, model, api_key, req.temperature):
+                yield "data: " + json.dumps(event, ensure_ascii=False) + "\n\n"
+        except Exception as exc:  # surface upstream problems in the chat UI
+            payload = {"type": "error", "message": f"{type(exc).__name__}: {exc}"}
+            yield "data: " + json.dumps(payload, ensure_ascii=False) + "\n\n"
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@app.get("/")
+def index():
+    return FileResponse(FRONTEND / "index.html")
+
+
+app.mount("/static", StaticFiles(directory=FRONTEND), name="static")

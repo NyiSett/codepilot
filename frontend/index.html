@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CodePilot — Free AI Coding Assistant</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app" id="app">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark">&lt;/&gt;</div>
+        <div class="brand-text">
+          <h1>CodePilot</h1>
+          <p>AI coding assistant</p>
+        </div>
+        <button id="sidebarToggle" class="brand-toggle" type="button" title="Open / close sidebar">✕</button>
+      </div>
+
+      <div class="sidebar-scroll">
+        <section class="panel">
+          <div class="panel-title">MODEL</div>
+          <label for="provider">Provider</label>
+          <select id="provider"></select>
+
+          <label for="model">Model <span class="hint">· type to customize</span></label>
+          <input id="model" list="modelOptions" autocomplete="off" />
+          <datalist id="modelOptions"></datalist>
+
+          <div id="keyWrap" class="hidden">
+            <label for="apiKey">API key <span class="hint">· free tier</span></label>
+            <input id="apiKey" type="password" placeholder="Paste your key" autocomplete="off" />
+            <a id="keyLink" href="#" target="_blank" rel="noopener">Get a free key →</a>
+          </div>
+
+          <label for="temperature">Temperature <span class="hint" id="tempVal">0.3</span></label>
+          <input id="temperature" type="range" min="0" max="1.5" step="0.1" value="0.3" />
+        </section>
+
+        <section class="panel">
+          <div class="panel-title">INSTRUCTIONS</div>
+          <label for="systemPrompt">System prompt</label>
+          <textarea id="systemPrompt" rows="4" spellcheck="false"></textarea>
+
+          <label for="context">Code context <span class="hint">· optional</span></label>
+          <textarea id="context" rows="4" placeholder="Paste code, an error message, or file contents to give the assistant context..." spellcheck="false"></textarea>
+        </section>
+
+        <section class="panel actions">
+          <button id="newChat" class="btn btn-primary">＋ New chat</button>
+          <button id="exportChat" class="btn">↓ Export .md</button>
+          <button id="logoutBtn" class="btn btn-ghost">↪ Sign out</button>
+        </section>
+      </div>
+
+      <div class="sidebar-foot">
+        <span class="status-dot" id="statusDot"></span>
+        <span id="status">Connecting…</span>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button id="menuBtn" class="icon-btn" title="Open / close sidebar">☰</button>
+        <div class="topbar-title"><span class="live-dot"></span><span id="chatTitle">New conversation</span></div>
+        <div class="topbar-right">
+          <button id="themeBtn" class="icon-btn" title="Toggle light / dark theme">☾</button>
+          <span class="badge" id="providerBadge">—</span>
+        </div>
+      </header>
+
+      <div class="messages" id="messages"></div>
+
+      <div class="composer-wrap">
+        <div class="composer">
+          <textarea id="input" rows="1" placeholder="Ask about code, paste an error, or request a feature…" spellcheck="false"></textarea>
+          <button id="send" class="send-btn" title="Send message">➤</button>
+        </div>
+        <div class="composer-foot">
+          <span>Enter to send · Shift+Enter for a new line</span>
+          <span id="tokenHint">100% free providers</span>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

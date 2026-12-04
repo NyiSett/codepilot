@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: codepilot
+    runtime: python
+    plan: free
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: uvicorn backend.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: CODEPILOT_PASSWORD
+        sync: false
+      - key: CODEPILOT_SECRET
+        sync: false
+      - key: COMPOSIO_API_KEY
+        sync: false
+      - key: COMPOSIO_USER_ID
+        value: codepilot-local

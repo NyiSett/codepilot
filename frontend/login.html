@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CodePilot — Sign in</title>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --surface: #131a23;
+      --border: #24303d;
+      --text: #e6edf3;
+      --muted: #8b9aab;
+      --accent: #7aa2ff;
+      --danger: #ff7b72;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+    .card {
+      width: 100%;
+      max-width: 360px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px;
+      box-shadow: 0 18px 50px #0006;
+    }
+    .mark {
+      width: 46px; height: 46px;
+      display: grid; place-items: center;
+      border: 1px solid #7aa2ff44;
+      background: #7aa2ff18;
+      color: var(--accent);
+      border-radius: 12px;
+      font-family: monospace;
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 18px;
+    }
+    h1 { font-size: 19px; margin: 0 0 6px; }
+    p { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 0 0 22px; }
+    label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 7px; }
+    input {
+      width: 100%;
+      padding: 11px 12px;
+      background: #0f151d;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+    }
+    input:focus { border-color: var(--accent); }
+    button {
+      width: 100%;
+      margin-top: 14px;
+      padding: 11px;
+      border: none;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #08121f;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:disabled { opacity: .5; cursor: default; }
+    .error { color: var(--danger); font-size: 12px; min-height: 16px; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <form class="card" id="form">
+    <div class="mark">&lt;/&gt;</div>
+    <h1>CodePilot</h1>
+    <p>This assistant is password protected. Enter the password to continue.</p>
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password" autofocus required />
+    <button id="submit" type="submit">Sign in</button>
+    <div class="error" id="error"></div>
+  </form>
+
+  <script>
+    const form = document.getElementById("form");
+    const input = document.getElementById("password");
+    const button = document.getElementById("submit");
+    const error = document.getElementById("error");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      error.textContent = "";
+      button.disabled = true;
+      button.textContent = "Signing in…";
+      try {
+        const res = await fetch("/api/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password: input.value }),
+        });
+        if (res.ok) {
+          location.replace("/");
+          return;
+        }
+        const data = await res.json().catch(() => ({}));
+        error.textContent = data.error || "Sign in failed";
+      } catch (_) {
+        error.textContent = "Cannot reach the server";
+      } finally {
+        button.disabled = false;
+        button.textContent = "Sign in";
+      }
+    });
+  </script>
+</body>
+</html>
