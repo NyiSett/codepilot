@@ -10,6 +10,7 @@ import json
 from typing import Any
 
 from composio_integration import get_session
+from web_search import as_json as web_search_json
 
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
@@ -21,6 +22,24 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "public profile URL, followers and account details."
             ),
             "parameters": {"type": "object", "properties": {}, "required": []},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "WEB_SEARCH",
+            "description": (
+                "Search the web for current information, news, documentation or "
+                "facts. Returns titles, URLs and short snippets."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "What to search for."},
+                    "limit": {"type": "integer", "description": "Number of results (default 5)."},
+                },
+                "required": ["query"],
+            },
         },
     },
     {
@@ -70,6 +89,14 @@ def _dump(value: Any) -> Any:
 def execute_tool(name: str, arguments: dict[str, Any]) -> str:
     """Run one Composio catalog tool and return a compact JSON string."""
     try:
+        if name == "WEB_SEARCH":
+            query = str((arguments or {}).get("query", ""))
+            try:
+                limit = int((arguments or {}).get("limit", 5))
+            except (TypeError, ValueError):
+                limit = 5
+            return web_search_json(query, max(1, min(limit, 10)))
+
         result = _dump(get_session().execute(name, arguments=arguments or {}))
         if not isinstance(result, dict):
             result = {"data": result}

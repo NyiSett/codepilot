@@ -202,8 +202,8 @@ async def chat(req: ChatRequest):
     if req.use_tools:
         system += (
             " You have access to the listed tools. When the question needs "
-            "GitHub information, call the appropriate tool with function calling "
-            "instead of saying you cannot look it up."
+            "current web information or GitHub data, call the appropriate tool "
+            "with function calling instead of saying you cannot look it up."
         )
     messages = [{"role": "system", "content": system}]
     messages.extend(m.model_dump() for m in req.messages)
