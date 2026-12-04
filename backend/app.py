@@ -329,9 +329,26 @@ async def chat(req: ChatRequest):
         )
 
     async def event_stream():
+        def step(text: str) -> str:
+            return "data: " + json.dumps(
+                {"type": "step", "text": text}, ensure_ascii=False
+            ) + "\n\n"
+
+        def event(payload: dict[str, Any]) -> str:
+            return "data: " + json.dumps(payload, ensure_ascii=False) + "\n\n"
+
         try:
+            yield step("Thinking about your request…")
+            if req.attachments:
+                yield step("Reading " + str(len(req.attachments)) + " attached file(s)…")
+            if req.images:
+                yield step("Analyzing " + str(len(req.images)) + " image(s)…")
+            if memories:
+                yield step("Recalling saved memory…")
+
             # Optional tool-decision step for OpenAI-compatible providers.
             if req.use_tools and cfg["format"] == "openai" and composio_configured():
+                yield step("Checking which tools can help…")
                 decision = await call_openai(
                     cfg, messages, model, api_key, req.temperature,
                     tools=TOOL_DEFINITIONS, tool_choice="auto",
@@ -341,6 +358,7 @@ async def chat(req: ChatRequest):
                 calls = assistant_message.get("tool_calls") or []
 
                 if calls:
+                    yield step("Running " + str(len(calls)) + " tool call(s)…")
                     for call in calls:
                         fn = call.get("function") or {}
                         name = fn.get("name", "")
@@ -348,15 +366,16 @@ async def chat(req: ChatRequest):
                             args = json.loads(fn.get("arguments") or "{}")
                         except json.JSONDecodeError:
                             args = {}
-                        yield "data: " + json.dumps(
-                            {"type": "tool_call", "tool": name, "arguments": args},
-                            ensure_ascii=False,
-                        ) + "\n\n"
+                        yield step("Calling " + name + "…")
+                        yield event({
+                            "type": "tool_call", "tool": name, "arguments": args,
+                        })
                         result_text = execute_tool(name, args)
-                        yield "data: " + json.dumps(
-                            {"type": "tool_result", "tool": name, "result": result_text[:1200]},
-                            ensure_ascii=False,
-                        ) + "\n\n"
+                        yield step("Reading result from " + name + "…")
+                        yield event({
+                            "type": "tool_result", "tool": name,
+                            "result": result_text[:1200],
+                        })
                         # Some free providers reject raw tool-role messages on the
                         # follow-up call, so pass the result as plain context.
                         messages.append({
@@ -366,18 +385,18 @@ async def chat(req: ChatRequest):
                             ),
                         })
                 elif assistant_message.get("content"):
-                    yield "data: " + json.dumps(
-                        {"type": "delta", "text": assistant_message["content"]},
-                        ensure_ascii=False,
-                    ) + "\n\n"
+                    yield step("Writing the answer…")
+                    yield event({"type": "delta", "text": assistant_message["content"]})
                     yield "data: [DONE]\n\n"
                     return
 
-            async for event in stream_chat(cfg, messages, model, api_key, req.temperature):
-                yield "data: " + json.dumps(event, ensure_ascii=False) + "\n\n"
+            yield step("Writing the answer…")
+            async for evt in stream_chat(cfg, messages, model, api_key, req.temperature):
+                yield event(evt)
+            yield step("Done.")
         except Exception as exc:  # surface upstream problems in the chat UI
             payload = {"type": "error", "message": f"{type(exc).__name__}: {exc}"}
-            yield "data: " + json.dumps(payload, ensure_ascii=False) + "\n\n"
+            yield event(payload)
         yield "data: [DONE]\n\n"
 
     return StreamingResponse(

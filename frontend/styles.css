@@ -336,6 +336,32 @@ input[type="range"] {
 .cursor { display: inline-block; width: 7px; height: 14px; background: var(--accent); vertical-align: text-bottom; animation: blink 1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 
+.thinking-steps {
+  margin: 0 0 12px;
+  padding: 8px 11px;
+  border: 1px solid var(--border-soft);
+  border-radius: 9px;
+  background: var(--surface);
+  font-size: 11px;
+  color: var(--muted);
+}
+.thinking-steps summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--accent);
+  list-style: none;
+}
+.thinking-steps summary::-webkit-details-marker { display: none; }
+.thinking-steps summary::before { content: "▸ "; }
+.thinking-steps[open] summary::before { content: "▾ "; }
+.step-item { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.step-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--accent-2); flex-shrink: 0;
+}
+.thinking-steps[open] .step-dot { animation: step-pulse 1.2s infinite; }
+@keyframes step-pulse { 50% { opacity: .3; } }
+
 /* Code blocks */
 .code-block {
   background: #0a0e13;

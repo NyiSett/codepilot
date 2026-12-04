@@ -38,6 +38,7 @@ const els = {
   logoutBtn: document.getElementById("logoutBtn"),
   sidebarToggle: document.getElementById("sidebarToggle"),
   menuBtn: document.getElementById("menuBtn"),
+  installBtn: document.getElementById("installBtn"),
   themeBtn: document.getElementById("themeBtn"),
   status: document.getElementById("status"),
   statusDot: document.getElementById("statusDot"),
@@ -58,6 +59,7 @@ const state = {
   messages: [],
   sessions: [],
   currentSessionId: null,
+  deferredPrompt: null,
   streaming: false,
   attachments: [],
   images: [],
@@ -324,8 +326,24 @@ function renderMessages() {
   scrollToBottom();
 }
 
+function renderSteps(msg) {
+  if (!msg.steps || !msg.steps.length) return "";
+  const items = msg.steps
+    .map((step) => {
+      const text = typeof step === "string" ? step : step.text || "";
+      return '<div class="step-item"><span class="step-dot"></span><span>' + escapeHtml(text) + "</span></div>";
+    })
+    .join("");
+  const open = state.streaming ? " open" : "";
+  const label = state.streaming ? "Working…" : "Steps (" + msg.steps.length + ")";
+  return '<details class="thinking-steps"' + open + "><summary>" + label + "</summary>" + items + "</details>";
+}
+
 function updateBubble(contentEl, msg) {
-  contentEl.innerHTML = renderMarkdown(msg.content) + (state.streaming ? '<span class="cursor"></span>' : "");
+  contentEl.innerHTML =
+    renderSteps(msg) +
+    renderMarkdown(msg.content) +
+    (state.streaming ? '<span class="cursor"></span>' : "");
   scrollToBottom();
 }
 
@@ -541,7 +559,11 @@ function handleSSEChunk(chunk, msg, contentEl) {
   if (!data || data === "[DONE]") return;
   let event;
   try { event = JSON.parse(data); } catch (_) { return; }
-  if (event.type === "delta") {
+  if (event.type === "step") {
+    msg.steps = msg.steps || [];
+    msg.steps.push(event.text);
+    updateBubble(contentEl, msg);
+  } else if (event.type === "delta") {
     msg.content += event.text;
     updateBubble(contentEl, msg);
   } else if (event.type === "tool_call") {
@@ -790,6 +812,22 @@ function bindEvents() {
   };
   els.menuBtn.addEventListener("click", toggleSidebar);
   els.sidebarToggle.addEventListener("click", toggleSidebar);
+
+  if (window.matchMedia("(display-mode: standalone)").matches) {
+    els.installBtn.classList.add("hidden");
+  }
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    state.deferredPrompt = e;
+    els.installBtn.classList.remove("hidden");
+  });
+  els.installBtn.addEventListener("click", async () => {
+    if (!state.deferredPrompt) return;
+    state.deferredPrompt.prompt();
+    await state.deferredPrompt.userChoice;
+    state.deferredPrompt = null;
+    els.installBtn.classList.add("hidden");
+  });
 
   els.themeBtn.addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
