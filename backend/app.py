@@ -17,11 +17,20 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Stre
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from auth import COOKIE_NAME, SESSION_TTL, make_token, password_matches, token_is_valid
-from composio_integration import configured as composio_configured
-from composio_integration import get_session as composio_session
-from composio_integration import user_id as composio_user_id
-from providers import PROVIDERS, stream_chat
+try:
+    # Imported as `backend.app` (e.g. Render with the repo root on sys.path).
+    from .auth import COOKIE_NAME, SESSION_TTL, make_token, password_matches, token_is_valid
+    from .composio_integration import configured as composio_configured
+    from .composio_integration import get_session as composio_session
+    from .composio_integration import user_id as composio_user_id
+    from .providers import PROVIDERS, stream_chat
+except ImportError:
+    # Imported as top-level `app` (local uvicorn from the backend directory).
+    from auth import COOKIE_NAME, SESSION_TTL, make_token, password_matches, token_is_valid
+    from composio_integration import configured as composio_configured
+    from composio_integration import get_session as composio_session
+    from composio_integration import user_id as composio_user_id
+    from providers import PROVIDERS, stream_chat
 
 BACKEND = Path(__file__).resolve().parent
 ROOT = BACKEND.parent
