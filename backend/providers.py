@@ -6,11 +6,19 @@ not need to know which one is in use.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
+import re
 from typing import Any, AsyncGenerator
 
 import httpx
+
+
+def _free_limit_delay(message: str) -> int | None:
+    """Return seconds to wait when a free provider reports a rate limit."""
+    match = re.search(r"Retry after\s+(\d+)s", message, re.I)
+    return int(match.group(1)) + 1 if match else None
 
 # Every entry describes one provider. "format" selects the streaming parser.
 PROVIDERS: dict[str, dict[str, Any]] = {
@@ -86,26 +94,37 @@ async def _stream_openai(
         "stream": True,
     }
 
-    async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=20.0)) as client:
-        async with client.stream("POST", url, headers=headers, json=payload) as resp:
-            await _check(resp)
-            async for line in resp.aiter_lines():
-                line = line.strip()
-                if not line.startswith("data:"):
-                    continue
-                data = line[5:].strip()
-                if data == "[DONE]":
-                    break
-                try:
-                    obj = json.loads(data)
-                except json.JSONDecodeError:
-                    continue
-                choices = obj.get("choices") or []
-                if not choices:
-                    continue
-                text = (choices[0].get("delta") or {}).get("content")
-                if text:
-                    yield {"type": "delta", "text": text}
+    for attempt in range(4):
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=20.0)) as client:
+                async with client.stream("POST", url, headers=headers, json=payload) as resp:
+                    await _check(resp)
+                    async for line in resp.aiter_lines():
+                        line = line.strip()
+                        if not line.startswith("data:"):
+                            continue
+                        data = line[5:].strip()
+                        if data == "[DONE]":
+                            break
+                        try:
+                            obj = json.loads(data)
+                        except json.JSONDecodeError:
+                            continue
+                        choices = obj.get("choices") or []
+                        if not choices:
+                            continue
+                        text = (choices[0].get("delta") or {}).get("content")
+                        if text:
+                            yield {"type": "delta", "text": text}
+            return
+        except (RuntimeError, httpx.HTTPError) as exc:
+            delay = _free_limit_delay(str(exc))
+            if delay is None and isinstance(exc, httpx.RemoteProtocolError):
+                delay = 5 * (attempt + 1)
+            if delay and attempt < 3:
+                await asyncio.sleep(delay)
+                continue
+            raise
 
 
 async def call_openai(
@@ -132,10 +151,20 @@ async def call_openai(
         payload["tools"] = tools
         payload["tool_choice"] = tool_choice
 
-    async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=20.0)) as client:
-        response = await client.post(url, headers=headers, json=payload)
-        await _check(response)
-        return response.json()
+    for attempt in range(4):
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=20.0)) as client:
+                response = await client.post(url, headers=headers, json=payload)
+                await _check(response)
+                return response.json()
+        except (RuntimeError, httpx.HTTPError) as exc:
+            delay = _free_limit_delay(str(exc))
+            if delay is None and isinstance(exc, httpx.RemoteProtocolError):
+                delay = 5 * (attempt + 1)
+            if delay and attempt < 3:
+                await asyncio.sleep(delay)
+                continue
+            raise
 
 
 async def _stream_ollama(
