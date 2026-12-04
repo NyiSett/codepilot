@@ -1,17 +1,17 @@
 :root {
-  --bg: #0b0f14;
-  --sidebar: #0f141b;
-  --panel: #131a23;
-  --surface: #151d27;
-  --surface-2: #1a2430;
-  --border: #24303d;
-  --border-soft: #1b2530;
-  --text: #e6edf3;
-  --muted: #8b9aab;
-  --faint: #5f7183;
-  --accent: #7aa2ff;
-  --accent-2: #6ee7b7;
-  --danger: #ff7b72;
+  --bg: #11141a;
+  --sidebar: #151a21;
+  --panel: #1a2028;
+  --surface: #1e252e;
+  --surface-2: #242c36;
+  --border: #2d3642;
+  --border-soft: #242c36;
+  --text: #dde4ec;
+  --muted: #94a1af;
+  --faint: #6b7887;
+  --accent: #8ab4f8;
+  --accent-2: #81c995;
+  --danger: #e8918c;
   --radius: 10px;
   --mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -19,19 +19,19 @@
 
 /* Optional light theme, toggled from the top bar. */
 html[data-theme="light"] {
-  --bg: #f5f7fa;
-  --sidebar: #ffffff;
-  --panel: #f8fafc;
+  --bg: #f7f8fa;
+  --sidebar: #fbfcfd;
+  --panel: #f1f4f7;
   --surface: #ffffff;
-  --surface-2: #eef2f7;
-  --border: #d4dee9;
-  --border-soft: #e3eaf1;
-  --text: #1b2734;
-  --muted: #5c6d80;
-  --faint: #8797a7;
-  --accent: #3b6fe0;
-  --accent-2: #0e9d76;
-  --danger: #d64545;
+  --surface-2: #eef1f5;
+  --border: #dce3ea;
+  --border-soft: #e8edf2;
+  --text: #26313d;
+  --muted: #677483;
+  --faint: #93a0ad;
+  --accent: #5b8def;
+  --accent-2: #3f9e7a;
+  --danger: #cf6b66;
 }
 
 * { box-sizing: border-box; }
@@ -93,8 +93,8 @@ body {
 .brand-mark {
   width: 38px; height: 38px;
   display: grid; place-items: center;
-  background: linear-gradient(135deg, #7aa2ff22, #6ee7b722);
-  border: 1px solid #7aa2ff44;
+  background: linear-gradient(135deg, rgba(138,180,248,.12), rgba(129,201,149,.12));
+  border: 1px solid rgba(138,180,248,.22);
   border-radius: 10px;
   color: var(--accent);
   font-family: var(--mono);
@@ -178,6 +178,14 @@ input[type="range"] {
 }
 .info-item .x:hover { color: var(--danger); }
 .info-empty { font-size: 10px; color: var(--faint); font-style: italic; }
+.history-open {
+  flex: 1; min-width: 0; text-align: left;
+  border: none; background: transparent;
+  color: var(--muted); font-size: 10px;
+  cursor: pointer; padding: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.history-open:hover { color: var(--accent); }
 
 #keyLink {
   display: inline-block;
@@ -221,7 +229,7 @@ input[type="range"] {
   color: var(--muted);
 }
 .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex-shrink: 0; }
-.status-dot.ok { background: var(--accent-2); box-shadow: 0 0 8px #6ee7b777; }
+.status-dot.ok { background: var(--accent-2); box-shadow: 0 0 6px rgba(129,201,149,.35); }
 .status-dot.err { background: var(--danger); }
 
 /* ---------- Main ---------- */
@@ -270,8 +278,8 @@ input[type="range"] {
   font-family: var(--mono); font-size: 22px; font-weight: 700;
   color: var(--accent);
   width: 62px; height: 62px; display: grid; place-items: center;
-  border: 1px solid #7aa2ff44;
-  background: #7aa2ff11;
+  border: 1px solid rgba(138,180,248,.22);
+  background: rgba(138,180,248,.07);
   border-radius: 16px;
   margin-bottom: 18px;
 }
@@ -302,7 +310,7 @@ input[type="range"] {
   border: 1px solid var(--border);
   color: var(--muted);
 }
-.message.assistant .avatar { background: #7aa2ff18; border-color: #7aa2ff44; color: var(--accent); }
+.message.assistant .avatar { background: rgba(138,180,248,.08); border-color: rgba(138,180,248,.18); color: var(--accent); }
 .message-body { min-width: 0; max-width: calc(100% - 44px); }
 .message.user .message-body { display: flex; justify-content: flex-end; }
 .message.user .content {
@@ -335,7 +343,7 @@ input[type="range"] {
   border-radius: 10px;
   overflow: hidden;
   margin: 12px 0;
-  box-shadow: 0 3px 14px #00000022;
+  box-shadow: 0 2px 8px rgba(0,0,0,.12);
 }
 .code-head {
   display: flex; align-items: center; justify-content: space-between;
@@ -385,7 +393,7 @@ input[type="range"] {
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 8px 8px 8px 14px;
-  box-shadow: 0 8px 30px #00000033;
+  box-shadow: 0 6px 20px rgba(0,0,0,.12);
 }
 .composer:focus-within { border-color: var(--accent); }
 .attach-btn {

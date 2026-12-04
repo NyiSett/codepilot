@@ -391,6 +391,25 @@ async def chat(req: ChatRequest):
     )
 
 
+@app.get("/manifest.webmanifest")
+def web_manifest():
+    return FileResponse(
+        FRONTEND / "manifest.webmanifest", media_type="application/manifest+json"
+    )
+
+
+@app.get("/sw.js")
+def service_worker():
+    return FileResponse(FRONTEND / "sw.js", media_type="application/javascript")
+
+
+@app.get("/icons/{filename}")
+def app_icon(filename: str):
+    if filename not in {"icon-192.png", "icon-512.png"}:
+        return JSONResponse({"error": "Not found"}, status_code=404)
+    return FileResponse(FRONTEND / "icons" / filename, media_type="image/png")
+
+
 @app.get("/")
 def index():
     return FileResponse(FRONTEND / "index.html")

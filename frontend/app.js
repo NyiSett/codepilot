@@ -9,6 +9,7 @@ const KEY_LINKS = {
 
 const SETTINGS_KEY = "codepilot.settings.v1";
 const CHAT_KEY = "codepilot.chat.v1";
+const SESSIONS_KEY = "codepilot.sessions.v1";
 
 const els = {
   app: document.getElementById("app"),
@@ -21,6 +22,7 @@ const els = {
   temperature: document.getElementById("temperature"),
   tempVal: document.getElementById("tempVal"),
   useTools: document.getElementById("useTools"),
+  historyList: document.getElementById("historyList"),
   memoryList: document.getElementById("memoryList"),
   memoryInput: document.getElementById("memoryInput"),
   memoryAdd: document.getElementById("memoryAdd"),
@@ -54,6 +56,8 @@ const state = {
   provider: "pollinations",
   model: "",
   messages: [],
+  sessions: [],
+  currentSessionId: null,
   streaming: false,
   attachments: [],
   images: [],
@@ -361,16 +365,123 @@ function loadSettings() {
   }
 }
 
-function saveChat() {
-  localStorage.setItem(CHAT_KEY, JSON.stringify(state.messages.slice(-80)));
+function sessionId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
 
-function loadChat() {
+function loadChatRaw() {
   try {
     const saved = JSON.parse(localStorage.getItem(CHAT_KEY) || "[]");
-    if (Array.isArray(saved)) state.messages = saved.filter((m) => m.role && m.content !== undefined);
+    return Array.isArray(saved)
+      ? saved.filter((m) => m.role && m.content !== undefined)
+      : [];
   } catch (_) {
-    state.messages = [];
+    return [];
+  }
+}
+
+function saveSessions() {
+  localStorage.setItem(SESSIONS_KEY, JSON.stringify(state.sessions.slice(-30)));
+}
+
+function loadSessions() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SESSIONS_KEY) || "[]");
+    state.sessions = Array.isArray(saved) ? saved : [];
+  } catch (_) {
+    state.sessions = [];
+  }
+  if (!state.sessions.length) {
+    const old = loadChatRaw();
+    if (old.length) {
+      state.sessions.push({
+        id: sessionId(),
+        title: (old.find((m) => m.role === "user")?.content || "Chat").slice(0, 42),
+        created_at: Date.now(),
+        updated_at: Date.now(),
+        messages: old.slice(-80),
+      });
+      saveSessions();
+    }
+  }
+  const current =
+    state.sessions.find((s) => s.id === state.currentSessionId) ||
+    state.sessions[state.sessions.length - 1];
+  state.currentSessionId = current ? current.id : null;
+  state.messages = current ? (current.messages || []).slice() : [];
+}
+
+function saveChat() {
+  localStorage.setItem(CHAT_KEY, JSON.stringify(state.messages.slice(-80)));
+  let session = state.sessions.find((s) => s.id === state.currentSessionId);
+  if (!session) {
+    if (!state.messages.length) return;
+    session = {
+      id: sessionId(),
+      title: (state.messages[0]?.content || "Chat").slice(0, 42),
+      created_at: Date.now(),
+      updated_at: Date.now(),
+      messages: [],
+    };
+    state.sessions.push(session);
+    state.currentSessionId = session.id;
+  }
+  session.messages = state.messages.slice(-80);
+  session.updated_at = Date.now();
+  if (state.messages.length && (!session.title || session.title === "New conversation")) {
+    session.title = state.messages[0].content.slice(0, 42);
+  }
+  saveSessions();
+}
+
+function renderHistory() {
+  els.historyList.innerHTML = "";
+  const sorted = [...state.sessions].sort(
+    (a, b) => (b.updated_at || 0) - (a.updated_at || 0)
+  );
+  if (!sorted.length) {
+    els.historyList.innerHTML = '<div class="info-empty">No conversations yet</div>';
+    return;
+  }
+  for (const item of sorted) {
+    const row = document.createElement("div");
+    row.className = "info-item";
+
+    const open = document.createElement("button");
+    open.className = "history-open";
+    open.type = "button";
+    open.textContent = item.title || "Chat";
+    open.title = item.title || "Chat";
+    open.addEventListener("click", () => {
+      state.currentSessionId = item.id;
+      state.messages = (item.messages || []).slice();
+      renderMessages();
+      renderHistory();
+      els.chatTitle.textContent = item.title || "New conversation";
+      autoGrow();
+    });
+
+    const del = document.createElement("button");
+    del.className = "x";
+    del.type = "button";
+    del.textContent = "×";
+    del.title = "Delete conversation";
+    del.addEventListener("click", () => {
+      state.sessions = state.sessions.filter((s) => s.id !== item.id);
+      if (state.currentSessionId === item.id) {
+        const next = state.sessions[state.sessions.length - 1];
+        state.currentSessionId = next ? next.id : null;
+        state.messages = next ? (next.messages || []).slice() : [];
+      }
+      saveSessions();
+      saveChat();
+      renderMessages();
+      renderHistory();
+    });
+
+    row.appendChild(open);
+    row.appendChild(del);
+    els.historyList.appendChild(row);
   }
 }
 
@@ -531,6 +642,7 @@ async function streamAssistant() {
     state.images = [];
     renderAttachments();
     saveChat();
+    renderHistory();
     if (state.messages.length === 2) {
       els.chatTitle.textContent = state.messages[0].content.slice(0, 42);
     }
@@ -644,12 +756,22 @@ function bindEvents() {
   });
   els.newChat.addEventListener("click", () => {
     if (state.streaming) return;
+    state.currentSessionId = sessionId();
+    state.sessions.push({
+      id: state.currentSessionId,
+      title: "New conversation",
+      created_at: Date.now(),
+      updated_at: Date.now(),
+      messages: [],
+    });
     state.messages = [];
     state.attachments = [];
     state.images = [];
     renderAttachments();
+    saveSessions();
     saveChat();
     renderMessages();
+    renderHistory();
     els.chatTitle.textContent = "New conversation";
     els.input.focus();
   });
@@ -719,8 +841,12 @@ async function init() {
     els.status.textContent = "Server unavailable";
     els.statusDot.className = "status-dot err";
   }
-  loadChat();
+  loadSessions();
   renderMessages();
+  renderHistory();
+  if (state.messages.length) {
+    els.chatTitle.textContent = state.messages[0].content.slice(0, 42);
+  }
   renderAttachments();
   loadMemory();
   loadTasks();

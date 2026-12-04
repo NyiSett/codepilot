@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CodePilot — Free AI Coding Assistant</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#11141a" />
+  <link rel="icon" href="/icons/icon-192.png" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
@@ -49,6 +52,11 @@
 
           <label for="context">Code context <span class="hint">· optional</span></label>
           <textarea id="context" rows="4" placeholder="Paste code, an error message, or file contents to give the assistant context..." spellcheck="false"></textarea>
+        </section>
+
+        <section class="panel">
+          <div class="panel-title">HISTORY</div>
+          <div id="historyList" class="info-list"></div>
         </section>
 
         <section class="panel">
@@ -117,6 +125,11 @@
     </main>
   </div>
 
+  <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(function () {});
+    }
+  </script>
   <script src="/static/app.js"></script>
 </body>
 </html>

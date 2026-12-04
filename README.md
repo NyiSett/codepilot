@@ -117,7 +117,10 @@ Free provider model lists change over time. The **Model** field accepts typed-in
 - Sidebar toggle button next to the CodePilot title; top-bar menu also toggles it
 - Editable system prompt and optional "code context" (paste code/errors)
 - Adjustable temperature
-- Conversation saved locally, Markdown export, responsive mobile layout
+- **Conversation history** — multiple saved conversations in the sidebar HISTORY panel; click to reopen, × to delete. Stored in browser localStorage (`codepilot.sessions.v1`), with automatic migration from the old single-chat format
+- **Calm, simple design** — muted colors, softer surfaces and lighter shadows in both dark and light themes
+- **Installable PWA** — open in Android Chrome → menu → **Install app / Add to Home screen**. Requires `/manifest.webmanifest`, `/sw.js` and icons (all served by the backend)
+- Markdown export and responsive mobile layout
 
 ## API
 
