@@ -5,6 +5,7 @@ Serves the web UI and exposes a streaming chat API backed by free providers.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 from pathlib import Path
@@ -26,6 +27,8 @@ try:
     from .providers import PROVIDERS, call_openai, stream_chat
     from .tools import TOOL_DEFINITIONS, execute_tool
     from .vision import describe_image
+    from . import memory as memory_store
+    from . import tasks as task_store
 except ImportError:
     # Imported as top-level `app` (local uvicorn from the backend directory).
     from auth import COOKIE_NAME, SESSION_TTL, make_token, password_matches, token_is_valid
@@ -35,6 +38,8 @@ except ImportError:
     from providers import PROVIDERS, call_openai, stream_chat
     from tools import TOOL_DEFINITIONS, execute_tool
     from vision import describe_image
+    import memory as memory_store
+    import tasks as task_store
 
 BACKEND = Path(__file__).resolve().parent
 ROOT = BACKEND.parent
@@ -188,6 +193,66 @@ def composio_execute(payload: dict[str, Any]):
         return JSONResponse({"success": False, "error": str(exc)}, status_code=502)
 
 
+@app.get("/api/memory")
+def memory_list() -> dict[str, Any]:
+    return {"facts": memory_store.get_facts()}
+
+
+@app.post("/api/memory")
+def memory_add(payload: dict[str, Any]):
+    fact = str(payload.get("fact", ""))
+    if not fact.strip():
+        return JSONResponse({"error": "fact is required"}, status_code=400)
+    return {"facts": memory_store.add_fact(fact)}
+
+
+@app.delete("/api/memory")
+def memory_clear() -> dict[str, Any]:
+    memory_store.clear()
+    return {"facts": []}
+
+
+@app.get("/api/tasks")
+def tasks_list() -> dict[str, Any]:
+    return {"tasks": task_store.list_tasks()}
+
+
+@app.post("/api/tasks")
+def tasks_add(payload: dict[str, Any]):
+    try:
+        task = task_store.add_task(
+            str(payload.get("prompt", "")),
+            int(payload.get("interval_seconds", 3600)),
+        )
+        return {"task": task}
+    except (ValueError, TypeError) as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+
+
+@app.delete("/api/tasks/{task_id}")
+def tasks_delete(task_id: str) -> dict[str, Any]:
+    return {"deleted": task_store.delete_task(task_id)}
+
+
+async def run_once(prompt: str) -> str:
+    """Run a scheduled prompt once and return the assistant text."""
+    cfg = PROVIDERS["pollinations"]
+    messages = [
+        {"role": "system", "content": DEFAULT_SYSTEM_PROMPT},
+        {"role": "user", "content": prompt},
+    ]
+    response = await call_openai(
+        cfg, messages, cfg["default_model"], None, 0.3
+    )
+    choice = (response.get("choices") or [{}])[0]
+    return (choice.get("message") or {}).get("content") or ""
+
+
+@app.on_event("startup")
+async def start_task_scheduler() -> None:
+    asyncio.create_task(task_store.scheduler(run_once))
+
+
 @app.get("/api/providers")
 def providers() -> dict[str, dict[str, object]]:
     """Describe providers so the UI can build its selectors and key fields."""
@@ -220,6 +285,9 @@ async def chat(req: ChatRequest):
             "current web information or GitHub data, call the appropriate tool "
             "with function calling instead of saying you cannot look it up."
         )
+    memories = memory_store.get_facts()
+    if memories:
+        system += "\n\nFacts to remember about the user:\n- " + "\n- ".join(memories[-20:])
     messages = [{"role": "system", "content": system}]
     messages.extend(m.model_dump() for m in req.messages)
 

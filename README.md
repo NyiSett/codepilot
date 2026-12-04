@@ -109,6 +109,8 @@ Free provider model lists change over time. The **Model** field accepts typed-in
 - **Tool calling in chat:** enable "Use tools (GitHub + Web)" in the sidebar; the assistant can call read-only GitHub tools (get profile, list repositories) via Composio and a free `WEB_SEARCH` tool (Bing with Wikipedia fallback), then answer using real results
 - **File attachments:** click the 📎 button to attach text/code files (up to 10, ~12k chars each); their contents are added to the chat context
 - **Image attachments:** images can be attached too. Reading them requires an optional free `GEMINI_API_KEY` (set in `backend/.env.local` and Render env vars); without it, CodePilot tells you how to enable it
+- **Long-term memory:** sidebar MEMORY panel adds/clears facts stored in `backend/data/memory.json`; the chat can also save facts automatically with the `MEMORY_SAVE` tool, and stored facts are injected into future prompts
+- **Scheduled tasks:** sidebar SCHEDULED TASKS panel creates/removes prompts with intervals (1 minute to 1 day); results are stored in `backend/data/tasks.json`. Tasks run only while the server process is awake — a sleeping free-tier host pauses them
 - Markdown rendering with syntax-highlighted code blocks, line numbers and one-click copy
 - **Regenerate** button on every assistant reply
 - Light/dark theme toggle (remembered across visits)

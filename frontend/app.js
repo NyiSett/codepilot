@@ -21,6 +21,14 @@ const els = {
   temperature: document.getElementById("temperature"),
   tempVal: document.getElementById("tempVal"),
   useTools: document.getElementById("useTools"),
+  memoryList: document.getElementById("memoryList"),
+  memoryInput: document.getElementById("memoryInput"),
+  memoryAdd: document.getElementById("memoryAdd"),
+  memoryClear: document.getElementById("memoryClear"),
+  taskList: document.getElementById("taskList"),
+  taskPrompt: document.getElementById("taskPrompt"),
+  taskInterval: document.getElementById("taskInterval"),
+  taskAdd: document.getElementById("taskAdd"),
   systemPrompt: document.getElementById("systemPrompt"),
   context: document.getElementById("context"),
   newChat: document.getElementById("newChat"),
@@ -104,6 +112,58 @@ function renderAttachments() {
     chip.appendChild(remove);
     els.attachments.appendChild(chip);
   }
+}
+
+async function loadMemory() {
+  try {
+    const res = await fetch("/api/memory");
+    if (!res.ok) return;
+    const data = await res.json();
+    const facts = data.facts || [];
+    els.memoryList.innerHTML = "";
+    if (!facts.length) {
+      els.memoryList.innerHTML = '<div class="info-empty">No memories yet</div>';
+      return;
+    }
+    for (const fact of facts) {
+      const item = document.createElement("div");
+      item.className = "info-item";
+      item.textContent = fact;
+      els.memoryList.appendChild(item);
+    }
+  } catch (_) {}
+}
+
+async function loadTasks() {
+  try {
+    const res = await fetch("/api/tasks");
+    if (!res.ok) return;
+    const data = await res.json();
+    const tasks = data.tasks || [];
+    els.taskList.innerHTML = "";
+    if (!tasks.length) {
+      els.taskList.innerHTML = '<div class="info-empty">No scheduled tasks</div>';
+      return;
+    }
+    for (const task of tasks) {
+      const item = document.createElement("div");
+      item.className = "info-item";
+      const text = document.createElement("span");
+      text.textContent = task.prompt.slice(0, 70);
+      item.appendChild(text);
+      const remove = document.createElement("button");
+      remove.className = "x";
+      remove.type = "button";
+      remove.textContent = "×";
+      remove.title = "Delete task";
+      remove.addEventListener("click", async () => {
+        await fetch("/api/tasks/" + encodeURIComponent(task.id), { method: "DELETE" });
+        loadTasks();
+      });
+      item.appendChild(remove);
+      els.taskList.appendChild(item);
+    }
+  } catch (_) {}
 }
 
 /* ---------------- markdown + highlighting ---------------- */
@@ -511,6 +571,34 @@ function bindEvents() {
     els.tempVal.textContent = els.temperature.value;
     saveSettings();
   });
+  els.memoryAdd.addEventListener("click", async () => {
+    const fact = els.memoryInput.value.trim();
+    if (!fact) return;
+    const res = await fetch("/api/memory", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fact }),
+    });
+    if (res.ok) { els.memoryInput.value = ""; loadMemory(); }
+  });
+  els.memoryClear.addEventListener("click", async () => {
+    await fetch("/api/memory", { method: "DELETE" });
+    loadMemory();
+  });
+  els.taskAdd.addEventListener("click", async () => {
+    const prompt = els.taskPrompt.value.trim();
+    if (!prompt) return;
+    const res = await fetch("/api/tasks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        prompt,
+        interval_seconds: parseInt(els.taskInterval.value, 10),
+      }),
+    });
+    if (res.ok) { els.taskPrompt.value = ""; loadTasks(); }
+  });
+
   els.useTools.addEventListener("change", saveSettings);
   els.systemPrompt.addEventListener("change", saveSettings);
   els.context.addEventListener("change", saveSettings);
@@ -634,6 +722,8 @@ async function init() {
   loadChat();
   renderMessages();
   renderAttachments();
+  loadMemory();
+  loadTasks();
   autoGrow();
   els.input.focus();
 }

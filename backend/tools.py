@@ -11,8 +11,27 @@ from typing import Any
 
 from composio_integration import get_session
 from web_search import as_json as web_search_json
+from memory import add_fact
 
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
+    {
+        "type": "function",
+        "function": {
+            "name": "MEMORY_SAVE",
+            "description": (
+                "Remember a durable fact about the user (preferences, project "
+                "details, corrections). Use this whenever the user asks you to "
+                "remember something."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "fact": {"type": "string", "description": "The fact to remember."},
+                },
+                "required": ["fact"],
+            },
+        },
+    },
     {
         "type": "function",
         "function": {
@@ -89,6 +108,10 @@ def _dump(value: Any) -> Any:
 def execute_tool(name: str, arguments: dict[str, Any]) -> str:
     """Run one Composio catalog tool and return a compact JSON string."""
     try:
+        if name == "MEMORY_SAVE":
+            facts = add_fact(str((arguments or {}).get("fact", "")))
+            return json.dumps({"saved": True, "facts": facts}, ensure_ascii=False)
+
         if name == "WEB_SEARCH":
             query = str((arguments or {}).get("query", ""))
             try:

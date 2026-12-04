@@ -165,6 +165,20 @@ input[type="range"] {
 }
 .check-label input { width: auto; accent-color: var(--accent); }
 
+.info-list { display: grid; gap: 5px; margin-bottom: 10px; }
+.info-item {
+  font-size: 10px; line-height: 1.4; color: var(--muted);
+  background: var(--surface); border: 1px solid var(--border-soft);
+  border-radius: 6px; padding: 6px 8px;
+  display: flex; justify-content: space-between; gap: 6px;
+}
+.info-item .x {
+  border: none; background: transparent; color: var(--faint);
+  cursor: pointer; font-size: 12px; line-height: 1;
+}
+.info-item .x:hover { color: var(--danger); }
+.info-empty { font-size: 10px; color: var(--faint); font-style: italic; }
+
 #keyLink {
   display: inline-block;
   margin-top: 7px;
