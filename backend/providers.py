@@ -49,8 +49,8 @@ PROVIDERS: dict[str, dict[str, Any]] = {
     "gemini": {
         "label": "Google Gemini — free tier, free API key",
         "base_url": "https://generativelanguage.googleapis.com/v1beta",
-        "models": ["gemini-2.0-flash", "gemini-2.5-flash"],
-        "default_model": "gemini-2.0-flash",
+        "models": ["gemini-4-hydrogen", "gemini-3.5-flash-lite"],
+        "default_model": "gemini-4-hydrogen",
         "key_env": "GEMINI_API_KEY",
         "format": "gemini",
     },
