@@ -7,8 +7,12 @@ TOOL_DEFINITIONS with an OpenAI-compatible function schema.
 from __future__ import annotations
 
 import json
+import os
 import uuid
+from urllib.parse import quote
 from typing import Any
+
+import httpx
 
 from composio_integration import get_session
 from web_search import as_json as web_search_json
@@ -83,6 +87,43 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "EXEC_IN_SANDBOX",
+            "description": (
+                "Run a shell command inside the isolated OpenShell sandbox and "
+                "return stdout, stderr and exit code. Requires a configured "
+                "sandbox bridge (SANDBOX_BRIDGE_URL / SANDBOX_BRIDGE_TOKEN)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "command": {"type": "string", "description": "Shell command to run in the sandbox."},
+                },
+                "required": ["command"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "GENERATE_IMAGE",
+            "description": (
+                "Create an image from a text prompt using the free Pollinations "
+                "image API. Returns a Markdown image link."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "prompt": {"type": "string", "description": "Detailed image description."},
+                    "width": {"type": "integer", "description": "Image width (default 768)."},
+                    "height": {"type": "integer", "description": "Image height (default 768)."},
+                },
+                "required": ["prompt"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "FIRECRAWL_CRAWL_V2",
             "description": (
                 "Crawl a website and return clean markdown content from its "
@@ -149,6 +190,59 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
         if name == "MEMORY_SAVE":
             facts = add_fact(str((arguments or {}).get("fact", "")))
             return json.dumps({"saved": True, "facts": facts}, ensure_ascii=False)
+
+        if name == "EXEC_IN_SANDBOX":
+            bridge = os.getenv("SANDBOX_BRIDGE_URL", "").strip()
+            if not bridge:
+                return json.dumps({
+                    "error": (
+                        "Sandbox execution is not configured. Set SANDBOX_BRIDGE_URL "
+                        "and SANDBOX_BRIDGE_TOKEN in the CodePilot environment, and "
+                        "run backend/sandbox_bridge.py on the machine with the "
+                        "OpenShell SSH alias."
+                    )
+                }, ensure_ascii=False)
+            command = str((arguments or {}).get("command", "")).strip()
+            if not command:
+                return json.dumps({"error": "command is required"}, ensure_ascii=False)
+            headers = {}
+            token = os.getenv("SANDBOX_BRIDGE_TOKEN", "")
+            if token:
+                headers["Authorization"] = "Bearer " + token
+            response = httpx.post(
+                bridge.rstrip("/") + "/exec",
+                json={"command": command},
+                headers=headers,
+                timeout=httpx.Timeout(140.0, connect=20.0),
+            )
+            if response.status_code >= 400:
+                return json.dumps({
+                    "error": f"Bridge HTTP {response.status_code}: {response.text[:300]}"
+                }, ensure_ascii=False)
+            return json.dumps(response.json(), ensure_ascii=False)[:6000]
+
+        if name == "GENERATE_IMAGE":
+            args = arguments or {}
+            prompt = str(args.get("prompt", "")).strip()
+            if not prompt:
+                return json.dumps({"error": "prompt is required"}, ensure_ascii=False)
+            try:
+                width = max(256, min(int(args.get("width", 768)), 1536))
+                height = max(256, min(int(args.get("height", 768)), 1536))
+            except (TypeError, ValueError):
+                width = height = 768
+            url = (
+                "https://image.pollinations.ai/prompt/"
+                + quote(prompt, safe="")
+                + f"?width={width}&height={height}&nologo=true"
+            )
+            return json.dumps(
+                {
+                    "image_url": url,
+                    "markdown": "![Generated image](" + url + ")",
+                },
+                ensure_ascii=False,
+            )
 
         if name == "WEB_SEARCH":
             query = str((arguments or {}).get("query", ""))
