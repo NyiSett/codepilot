@@ -120,7 +120,8 @@ Free provider model lists change over time. The **Model** field accepts typed-in
 - **Conversation history** — multiple saved conversations in the sidebar HISTORY panel; click to reopen, × to delete. Stored in browser localStorage (`codepilot.sessions.v1`), with automatic migration from the old single-chat format
 - **Calm, simple design** — muted colors, softer surfaces and lighter shadows in both dark and light themes
 - **Installable PWA** — open in Android Chrome → menu → **Install app / Add to Home screen**. Requires `/manifest.webmanifest`, `/sw.js` and icons (all served by the backend). An in-app ⬇ button appears when Chrome fires `beforeinstallprompt`; Chrome may require a couple of visits before offering install
-- **Working steps** — while the assistant replies, a collapsible **Working…** panel shows the real actions taken: thinking, reading attachments, recalling memory, choosing tools, calling each tool, reading results and writing the answer. No raw chain-of-thought is exposed — only actual operations
+- **Working steps** — while the assistant replies, a collapsible **Working…** panel shows the real actions taken: thinking, which agent was picked, reading attachments, recalling memory, choosing tools, calling each tool, reading results and writing the answer. No raw chain-of-thought is exposed — only actual operations
+- **Crew / orchestra** — select an agent in the sidebar: 🧭 Orchestrator (auto), 🧑‍💻 CodePilot, ⚖️ AI Lawyer, 📱 AI Social Media, 📊 AI Data Research. Each persona has its own system prompt and tool allowlist. Auto mode routes by keywords and reports the chosen agent as a working step. `GET /api/agents` lists them
 - Markdown export and responsive mobile layout
 
 ## API

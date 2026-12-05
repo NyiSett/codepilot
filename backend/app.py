@@ -26,6 +26,7 @@ try:
     from .composio_integration import user_id as composio_user_id
     from .providers import PROVIDERS, call_openai, stream_chat
     from .tools import TOOL_DEFINITIONS, execute_tool
+    from .agents import AGENTS, resolve_agent, tools_for
     from .vision import describe_image
     from . import memory as memory_store
     from . import tasks as task_store
@@ -37,6 +38,7 @@ except ImportError:
     from composio_integration import user_id as composio_user_id
     from providers import PROVIDERS, call_openai, stream_chat
     from tools import TOOL_DEFINITIONS, execute_tool
+    from agents import AGENTS, resolve_agent, tools_for
     from vision import describe_image
     import memory as memory_store
     import tasks as task_store
@@ -109,6 +111,7 @@ class ChatRequest(BaseModel):
     systemPrompt: str | None = None
     temperature: float = Field(default=0.3, ge=0, le=2)
     use_tools: bool = False
+    agent: str = "auto"
     attachments: list[Attachment] | None = None
     images: list[ImageAttachment] | None = None
 
@@ -253,6 +256,17 @@ async def start_task_scheduler() -> None:
     asyncio.create_task(task_store.scheduler(run_once))
 
 
+@app.get("/api/agents")
+def list_agents() -> dict[str, Any]:
+    return {
+        "agents": [
+            {"id": key, "name": value["name"], "emoji": value["emoji"]}
+            for key, value in AGENTS.items()
+        ],
+        "default": "auto",
+    }
+
+
 @app.get("/api/providers")
 def providers() -> dict[str, dict[str, object]]:
     """Describe providers so the UI can build its selectors and key fields."""
@@ -278,7 +292,13 @@ async def chat(req: ChatRequest):
         )
 
     model = (req.model or cfg["default_model"]).strip()
-    system = (req.systemPrompt or DEFAULT_SYSTEM_PROMPT).strip()
+    user_text = req.messages[-1].content if req.messages else ""
+    agent_id = resolve_agent(req.agent, user_text)
+    agent = AGENTS[agent_id]
+    system = agent["system"]
+    custom = (req.systemPrompt or "").strip()
+    if custom and custom != DEFAULT_SYSTEM_PROMPT:
+        system += "\n\nAdditional user instructions:\n" + custom
     if req.use_tools:
         system += (
             " You have access to the listed tools. When the question needs "
@@ -339,6 +359,10 @@ async def chat(req: ChatRequest):
 
         try:
             yield step("Thinking about your request…")
+            yield step(
+                ("Orchestrator picked " if req.agent == "auto" else "Using ")
+                + agent["emoji"] + " " + agent["name"] + "…"
+            )
             if req.attachments:
                 yield step("Reading " + str(len(req.attachments)) + " attached file(s)…")
             if req.images:
@@ -351,7 +375,7 @@ async def chat(req: ChatRequest):
                 yield step("Checking which tools can help…")
                 decision = await call_openai(
                     cfg, messages, model, api_key, req.temperature,
-                    tools=TOOL_DEFINITIONS, tool_choice="auto",
+                    tools=tools_for(agent_id), tool_choice="auto",
                 )
                 choice = (decision.get("choices") or [{}])[0]
                 assistant_message = choice.get("message") or {}

@@ -13,6 +13,7 @@ const SESSIONS_KEY = "codepilot.sessions.v1";
 
 const els = {
   app: document.getElementById("app"),
+  agent: document.getElementById("agent"),
   provider: document.getElementById("provider"),
   model: document.getElementById("model"),
   modelOptions: document.getElementById("modelOptions"),
@@ -54,6 +55,7 @@ const els = {
 
 const state = {
   providers: {},
+  agent: "auto",
   provider: "pollinations",
   model: "",
   messages: [],
@@ -359,6 +361,7 @@ function setStreaming(on) {
 
 function saveSettings() {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+    agent: state.agent,
     provider: state.provider,
     model: state.model,
     temperature: els.temperature.value,
@@ -371,6 +374,8 @@ function saveSettings() {
 function loadSettings() {
   try {
     const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
+    if (s.agent) state.agent = s.agent;
+    els.agent.value = state.agent;
     if (s.provider) state.provider = s.provider;
     state.model = s.model || "";
     if (s.temperature) els.temperature.value = s.temperature;
@@ -617,6 +622,7 @@ async function streamAssistant() {
 
   const payload = {
     messages: state.messages.slice(0, -1).map((m) => ({ role: m.role, content: m.content })),
+    agent: els.agent.value,
     provider: state.provider,
     model: state.model,
     apiKey: els.apiKey.value.trim() || null,
@@ -733,6 +739,10 @@ function bindEvents() {
     if (res.ok) { els.taskPrompt.value = ""; loadTasks(); }
   });
 
+  els.agent.addEventListener("change", () => {
+    state.agent = els.agent.value;
+    saveSettings();
+  });
   els.useTools.addEventListener("change", saveSettings);
   els.systemPrompt.addEventListener("change", saveSettings);
   els.context.addEventListener("change", saveSettings);
