@@ -431,7 +431,11 @@ async def chat(req: ChatRequest):
                         yield event({
                             "type": "tool_call", "tool": name, "arguments": args,
                         })
-                        result_text = execute_tool(name, args, req.images or [])
+                        result_text = execute_tool(
+                            name,
+                            args,
+                            [i.model_dump() for i in (req.images or [])],
+                        )
                         yield step("Reading result from " + name + "…")
                         yield event({
                             "type": "tool_result", "tool": name,
