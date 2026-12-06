@@ -125,7 +125,11 @@ def catalog() -> str:
         lines.append("<name>" + skill["name"] + "</name>")
         desc = skill["description"]
         if skill.get("adobe"):
-            desc += " [Adobe connector optional; CodePilot falls back to guidance]"
+            desc += " [Adobe: fallback guidance]"
+        # A short catalog keeps the system prompt within free-provider limits;
+        # full descriptions stay available to keyword matching and LOAD_SKILL.
+        if len(desc) > 170:
+            desc = desc[:167].rsplit(" ", 1)[0] + "..."
         lines.append("<description>" + desc + "</description>")
         lines.append("<location>" + skill["path"] + "</location>")
         lines.append("</skill>")
