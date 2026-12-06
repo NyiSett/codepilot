@@ -329,6 +329,7 @@ async def chat(req: ChatRequest):
                 notes.append("**" + item.name + "**: image too large to analyze")
                 continue
             description = describe_image(item.data, item.mime, item.name)
+            yield step("Image " + item.name + ": " + description[:200])
             notes.append("**" + item.name + "**: " + description)
         if notes:
             messages.append({

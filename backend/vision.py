@@ -80,4 +80,39 @@ def describe_image(
             return text or "(No description returned)"
         except Exception as exc:
             last_error = f"{type(exc).__name__}: {exc}"
+    # Fallback: the legacy generateContent endpoint still serves current models.
+    for model in MODELS:
+        legacy_url = (
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            + model
+            + ":generateContent"
+        )
+        try:
+            response = httpx.post(
+                legacy_url,
+                params={"key": key},
+                json={
+                    "contents": [
+                        {
+                            "parts": [
+                                {"text": question + f"\n\nFile name: {filename}"},
+                                {"inline_data": {"mime_type": mime_type, "data": base64_data}},
+                            ]
+                        }
+                    ],
+                    "generationConfig": {"temperature": 0.2},
+                },
+                timeout=httpx.Timeout(90.0, connect=20.0),
+            )
+            if response.status_code >= 400:
+                last_error = f"legacy HTTP {response.status_code}: {response.text[:200]}"
+                continue
+            data = response.json()
+            candidates = data.get("candidates") or []
+            parts = (candidates[0].get("content") or {}).get("parts") or [] if candidates else []
+            text = "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
+            if text:
+                return text
+        except Exception as exc:
+            last_error = f"legacy {type(exc).__name__}: {exc}"
     return "Image analysis failed: " + last_error
