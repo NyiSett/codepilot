@@ -1,17 +1,24 @@
-"""Optional image understanding.
+"""Image understanding.
 
-Groq's free tier is the primary reader (``qwen/qwen3.8-27b`` vision model).
-A Gemini key is used as a fallback if a Groq key is absent or the call fails.
-Without any key the app still works for text/code files and returns a clear
-message for image attachments.
+The primary reader is BlockRun's free, keyless vision endpoint
+(``nvidia/nemotron-3-nano-omni-30b-a3b-reasoning``). No signup or API key is
+needed. A Groq or Gemini key, when present, is used as a fallback.
 """
 
 from __future__ import annotations
 
 import os
+import time
 from typing import Any
 
 import httpx
+
+BLOCKRUN_URL = "https://blockrun.ai/api/v1/chat/completions"
+BLOCKRUN_MODELS = [
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+    "nvidia/nemotron-3-super-120b",
+    "nvidia/nemotron-3.5-bolt",
+]
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_MODEL = "qwen/qwen3.8-27b"
@@ -22,7 +29,8 @@ GEMINI_MODELS = ["gemini-4-hydrogen", "gemini-3.5-flash-lite"]
 
 
 def available() -> bool:
-    return bool(os.getenv("GROQ_API_KEY") or os.getenv("GEMINI_API_KEY"))
+    """Image reading works without any key (BlockRun free tier)."""
+    return True
 
 
 def _extract_text(data: dict[str, Any]) -> str:
@@ -43,6 +51,70 @@ def _extract_text(data: dict[str, Any]) -> str:
     return "".join(chunks).strip()
 
 
+def _vision_messages(
+    base64_data: str, mime_type: str, filename: str, question: str
+) -> list[dict[str, Any]]:
+    """OpenAI-style multimodal message used by BlockRun and Groq."""
+    return [
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": question + f"\n\nFile name: {filename}"},
+                {
+                    "type": "image_url",
+                    "image_url": {"url": f"data:{mime_type};base64,{base64_data}"},
+                },
+            ],
+        }
+    ]
+
+
+def _describe_with_blockrun(
+    base64_data: str,
+    mime_type: str,
+    filename: str,
+    question: str,
+) -> str:
+    """Describe an image with BlockRun's free vision models (no key needed)."""
+    messages = _vision_messages(base64_data, mime_type, filename, question)
+    last_error = ""
+    for model in BLOCKRUN_MODELS:
+        payload = {
+            "model": model,
+            "messages": messages,
+            "temperature": 0.2,
+            "max_tokens": 600,
+        }
+        for attempt in range(2):
+            try:
+                response = httpx.post(
+                    BLOCKRUN_URL,
+                    headers={"Content-Type": "application/json"},
+                    json=payload,
+                    timeout=httpx.Timeout(120.0, connect=20.0),
+                )
+                if response.status_code == 429 and attempt == 0:
+                    last_error = "BlockRun HTTP 429 (free capacity busy)"
+                    time.sleep(2)
+                    continue
+                if response.status_code >= 400:
+                    last_error = f"BlockRun HTTP {response.status_code}: {response.text[:200]}"
+                    break
+                choices = response.json().get("choices") or []
+                if not choices:
+                    last_error = "BlockRun returned no choices"
+                    break
+                text = (choices[0].get("message") or {}).get("content") or ""
+                if text:
+                    return str(text).strip()
+                last_error = "BlockRun returned an empty answer"
+                break
+            except Exception as exc:
+                last_error = f"BlockRun {type(exc).__name__}: {exc}"
+                break
+    raise RuntimeError(last_error or "BlockRun returned no description")
+
+
 def _describe_with_groq(
     base64_data: str,
     mime_type: str,
@@ -53,20 +125,7 @@ def _describe_with_groq(
     """Describe an image with Groq's OpenAI-compatible vision endpoint."""
     payload = {
         "model": GROQ_MODEL,
-        "messages": [
-            {
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": question + f"\n\nFile name: {filename}"},
-                    {
-                        "type": "image_url",
-                        "image_url": {
-                            "url": f"data:{mime_type};base64,{base64_data}"
-                        },
-                    },
-                ],
-            }
-        ],
+        "messages": _vision_messages(base64_data, mime_type, filename, question),
         "temperature": 0.2,
         "max_completion_tokens": 1024,
         "stream": False,
@@ -81,9 +140,7 @@ def _describe_with_groq(
         timeout=httpx.Timeout(90.0, connect=20.0),
     )
     if response.status_code >= 400:
-        raise RuntimeError(
-            f"Groq HTTP {response.status_code}: {response.text[:300]}"
-        )
+        raise RuntimeError(f"Groq HTTP {response.status_code}: {response.text[:300]}")
     choices = response.json().get("choices") or []
     if not choices:
         return ""
@@ -128,7 +185,6 @@ def _describe_with_gemini(
         except Exception as exc:
             last_error = f"{type(exc).__name__}: {exc}"
 
-    # Legacy generateContent endpoint as a last resort.
     for model in GEMINI_MODELS:
         legacy_url = (
             "https://generativelanguage.googleapis.com/v1beta/models/"
@@ -182,19 +238,20 @@ def describe_image(
     filename: str = "image",
     question: str = "Describe this image in detail. If it contains code or an error message, transcribe it exactly.",
 ) -> str:
-    """Return a text description of an image, or a friendly setup message."""
-    groq_key = os.getenv("GROQ_API_KEY")
-    gemini_key = os.getenv("GEMINI_API_KEY")
-    if not groq_key and not gemini_key:
-        return (
-            "Image was attached, but image reading needs a free Groq API key. "
-            "Add GROQ_API_KEY to the CodePilot environment to enable it "
-            "(https://console.groq.com/keys)."
-        )
+    """Return a text description of an image, or a clear error message."""
     if not base64_data:
         return "Attached image was empty."
 
     errors: list[str] = []
+    try:
+        text = _describe_with_blockrun(base64_data, mime_type, filename, question)
+        if text:
+            return text
+        errors.append("BlockRun returned no description")
+    except Exception as exc:
+        errors.append(f"BlockRun: {exc}")
+
+    groq_key = os.getenv("GROQ_API_KEY")
     if groq_key:
         try:
             text = _describe_with_groq(
@@ -206,6 +263,7 @@ def describe_image(
         except Exception as exc:
             errors.append(f"Groq: {exc}")
 
+    gemini_key = os.getenv("GEMINI_API_KEY")
     if gemini_key:
         try:
             text = _describe_with_gemini(
