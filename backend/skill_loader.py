@@ -128,8 +128,8 @@ def catalog() -> str:
             desc += " [Adobe: fallback guidance]"
         # A short catalog keeps the system prompt within free-provider limits;
         # full descriptions stay available to keyword matching and LOAD_SKILL.
-        if len(desc) > 170:
-            desc = desc[:167].rsplit(" ", 1)[0] + "..."
+        if len(desc) > 100:
+            desc = desc[:97].rsplit(" ", 1)[0] + "..."
         lines.append("<description>" + desc + "</description>")
         lines.append("<location>" + skill["path"] + "</location>")
         lines.append("</skill>")
@@ -148,9 +148,23 @@ def instructions() -> str:
         + "\nWhen a task matches a skill's description, call the LOAD_SKILL "
         "tool with its name before answering, then follow the loaded "
         "instructions. If the task matches several skills, pick the most "
-        "specific one. If a skill body is already included in this prompt as "
-        "'Preloaded skill', do not call LOAD_SKILL for it again. Do not claim "
-        "to have used a skill you did not load."
+        "specific one. A 'Preloaded skill hint' is only a short summary; call "
+        "LOAD_SKILL for the complete instructions before relying on them. Do "
+        "not claim to have used a skill you did not load."
+    )
+
+
+def summary(name: str, limit: int = 1200) -> str:
+    """Short activation hint; call LOAD_SKILL for the full instructions."""
+    skill = SKILLS.get((name or "").strip())
+    if not skill:
+        return ""
+    body = skill["body"]
+    text = body if len(body) <= limit else body[:limit].rsplit("\n", 1)[0] + "\n..."
+    return (
+        "# Skill hint: " + skill["name"] + "\n" + text
+        + "\n\nCall LOAD_SKILL with name='" + skill["name"]
+        + "' if you need the complete instructions."
     )
 
 

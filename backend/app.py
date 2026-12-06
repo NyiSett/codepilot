@@ -28,7 +28,7 @@ try:
     from .tools import TOOL_DEFINITIONS, execute_tool
     from .agents import AGENTS, resolve_agent, tools_for
     from .vision import describe_image
-    from .skill_loader import SKILLS, get_skill as get_skill_text, instructions as skill_instructions, list_skills, match as match_skill
+    from .skill_loader import SKILLS, instructions as skill_instructions, list_skills, match as match_skill, summary as skill_summary
     from . import memory as memory_store
     from . import tasks as task_store
 except ImportError:
@@ -41,7 +41,7 @@ except ImportError:
     from tools import TOOL_DEFINITIONS, execute_tool
     from agents import AGENTS, resolve_agent, tools_for
     from vision import describe_image
-    from skill_loader import SKILLS, get_skill as get_skill_text, instructions as skill_instructions, list_skills, match as match_skill
+    from skill_loader import SKILLS, instructions as skill_instructions, list_skills, match as match_skill, summary as skill_summary
     import memory as memory_store
     import tasks as task_store
 
@@ -320,7 +320,7 @@ async def chat(req: ChatRequest):
     if req.use_tools:
         system += skill_instructions()
         if skill_name:
-            system += "\n\nPreloaded skill (" + skill_name + "):\n" + get_skill_text(skill_name)
+            system += "\n\nPreloaded skill hint (" + skill_name + "):\n" + skill_summary(skill_name)
     messages = [{"role": "system", "content": system}]
     messages.extend(m.model_dump() for m in req.messages)
 
