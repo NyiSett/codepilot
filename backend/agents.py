@@ -33,7 +33,7 @@ AGENTS: dict[str, dict[str, Any]] = {
             "that this is research support, not legal advice, and that the user "
             "should consult a qualified lawyer for decisions."
         ),
-        "tools": ["LOAD_SKILL", "WEB_SEARCH", "FIRECRAWL_CRAWL_V2", "GENERATE_IMAGE", "EXEC_IN_SANDBOX", "MEMORY_SAVE"],
+        "tools": ["LOAD_SKILL", "EDIT_IMAGE", "WEB_SEARCH", "FIRECRAWL_CRAWL_V2", "GENERATE_IMAGE", "EXEC_IN_SANDBOX", "MEMORY_SAVE"],
         "keywords": [
             "law", "legal", "lawyer", "court", "case", "contract", "clause",
             "statute", "regulation", "compliance", "liability", "知识产权",
@@ -52,6 +52,7 @@ AGENTS: dict[str, dict[str, Any]] = {
         ),
         "tools": [
             "LOAD_SKILL",
+            "EDIT_IMAGE",
             "WEB_SEARCH", "FIRECRAWL_CRAWL_V2", "GENERATE_IMAGE", "EXEC_IN_SANDBOX",
             "TINYFISH_MCP_RUN_WEB_AUTOMATION", "MEMORY_SAVE",
         ],
@@ -71,7 +72,7 @@ AGENTS: dict[str, dict[str, Any]] = {
             "method and sources. State uncertainty explicitly and never fabricate "
             "numbers."
         ),
-        "tools": ["LOAD_SKILL", "WEB_SEARCH", "FIRECRAWL_CRAWL_V2", "GENERATE_IMAGE", "EXEC_IN_SANDBOX", "MEMORY_SAVE"],
+        "tools": ["LOAD_SKILL", "EDIT_IMAGE", "WEB_SEARCH", "FIRECRAWL_CRAWL_V2", "GENERATE_IMAGE", "EXEC_IN_SANDBOX", "MEMORY_SAVE"],
         "keywords": [
             "data", "analyze", "analysis", "statistics", "chart", "dataset",
             "research", "compare", "benchmark", "numbers", "report", "survey",

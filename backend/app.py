@@ -14,7 +14,7 @@ from typing import Any
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -29,6 +29,7 @@ try:
     from .agents import AGENTS, resolve_agent, tools_for
     from .vision import describe_image
     from .skill_loader import SKILLS, instructions as skill_instructions, list_skills, match as match_skill, summary as skill_summary
+    from .image_editor import get as get_edited_image
     from . import memory as memory_store
     from . import tasks as task_store
 except ImportError:
@@ -42,6 +43,7 @@ except ImportError:
     from agents import AGENTS, resolve_agent, tools_for
     from vision import describe_image
     from skill_loader import SKILLS, instructions as skill_instructions, list_skills, match as match_skill, summary as skill_summary
+    from image_editor import get as get_edited_image
     import memory as memory_store
     import tasks as task_store
 
@@ -122,6 +124,20 @@ class ChatRequest(BaseModel):
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/files/{token}")
+def serve_edited_image(token: str):
+    """Serve an image produced by the EDIT_IMAGE tool (in-memory storage)."""
+    item = get_edited_image(token)
+    if not item:
+        return JSONResponse({"error": "File not found or expired"}, status_code=404)
+    data, mime = item
+    return Response(
+        content=data,
+        media_type=mime,
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
 
 
 @app.get("/login")
@@ -415,7 +431,7 @@ async def chat(req: ChatRequest):
                         yield event({
                             "type": "tool_call", "tool": name, "arguments": args,
                         })
-                        result_text = execute_tool(name, args)
+                        result_text = execute_tool(name, args, req.images or [])
                         yield step("Reading result from " + name + "…")
                         yield event({
                             "type": "tool_result", "tool": name,

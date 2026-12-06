@@ -20,8 +20,10 @@ from memory import add_fact
 
 try:
     from .skill_loader import SKILLS, get_skill
+    from .image_editor import edit as edit_image
 except ImportError:
     from skill_loader import SKILLS, get_skill
+    from image_editor import edit as edit_image
 
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
@@ -132,6 +134,43 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "EDIT_IMAGE",
+            "description": (
+                "Edit an image the user attached to this chat and return a link "
+                "to the edited image (rendered inline). Operations: resize "
+                "(width/height), thumbnail (max_size), crop (x, y, width, height), "
+                "rotate (degrees), mirror, grayscale, adjust (brightness, "
+                "contrast, saturation, sharpness as factors, 1.0 = unchanged), "
+                "before_after (needs two attached images)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "operation": {
+                        "type": "string",
+                        "enum": [
+                            "resize", "thumbnail", "crop", "rotate", "mirror",
+                            "grayscale", "adjust", "before_after",
+                        ],
+                    },
+                    "width": {"type": "integer", "description": "Target width in pixels."},
+                    "height": {"type": "integer", "description": "Target height in pixels."},
+                    "max_size": {"type": "integer", "description": "Longest edge for thumbnail."},
+                    "x": {"type": "integer", "description": "Crop left offset."},
+                    "y": {"type": "integer", "description": "Crop top offset."},
+                    "degrees": {"type": "number", "description": "Rotation angle."},
+                    "brightness": {"type": "number", "description": "Brightness factor, 1.0 = unchanged."},
+                    "contrast": {"type": "number", "description": "Contrast factor, 1.0 = unchanged."},
+                    "saturation": {"type": "number", "description": "Colour saturation factor, 1.0 = unchanged."},
+                    "sharpness": {"type": "number", "description": "Sharpness factor, 1.0 = unchanged."},
+                },
+                "required": ["operation"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "GENERATE_IMAGE",
             "description": (
                 "Create an image from a text prompt using the free Pollinations "
@@ -211,11 +250,18 @@ def _dump(value: Any) -> Any:
     return str(value)
 
 
-def execute_tool(name: str, arguments: dict[str, Any]) -> str:
-    """Run one Composio catalog tool and return a compact JSON string."""
+def execute_tool(
+    name: str,
+    arguments: dict[str, Any],
+    images: list[dict[str, Any]] | None = None,
+) -> str:
+    """Run one tool and return a compact JSON string."""
     try:
         if name == "LOAD_SKILL":
             return get_skill(str((arguments or {}).get("name", "")))
+
+        if name == "EDIT_IMAGE":
+            return json.dumps(edit_image(images, arguments or {}), ensure_ascii=False)
 
         if name == "MEMORY_SAVE":
             facts = add_fact(str((arguments or {}).get("fact", "")))
