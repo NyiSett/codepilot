@@ -328,6 +328,14 @@ input[type="range"] {
 .content li { margin: 3px 0; }
 .content blockquote { margin: 8px 0; padding: 4px 12px; border-left: 3px solid var(--border); color: var(--muted); }
 .content a { color: var(--accent); }
+.chat-image-wrap { display: block; margin: 10px 0; }
+.chat-image-wrap .chat-image { margin: 0 0 6px; }
+.image-download {
+  display: inline-block; font-size: 12px; padding: 4px 10px;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface-2); color: var(--accent); text-decoration: none;
+}
+.image-download:hover { border-color: var(--accent); }
 .chat-image {
   display: block; max-width: 100%; height: auto;
   border: 1px solid var(--border);

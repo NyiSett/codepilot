@@ -209,7 +209,11 @@ function inline(text) {
   s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
   s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   s = s.replace(/\*([^*]+)\*/g, "<em>$1</em>");
-  s = s.replace(/!\[([^\]]*)\]\(((?:https?:\/\/|\/|data:)[^)]+)\)/g, '<img class="chat-image" src="$2" alt="$1" />');
+  s = s.replace(
+    /!\[([^\]]*)\]\(((?:https?:\/\/|\/|data:)[^)]+)\)/g,
+    '<span class="chat-image-wrap"><img class="chat-image" src="$2" alt="$1" />' +
+    '<a class="image-download" href="$2" download="$1" target="_blank" rel="noopener">⬇ Download</a></span>'
+  );
   s = s.replace(/\[([^\]]+)\]\(((?:https?:\/\/|\/)[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
   return s;
 }
