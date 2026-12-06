@@ -19,6 +19,31 @@ from typing import Any
 SKILLS_DIR = Path(__file__).resolve().parent / "skills"
 MAX_BODY_CHARS = 12_000
 
+# Adobe skills are adapted for CodePilot: the original workflow assumes Adobe's
+# MCP connector, which this app does not bundle. Gate them on Adobe brand words
+# so generic words like "image" or "review" do not trigger them by accident.
+ADOBE_HINTS = {
+    "adobe", "photoshop", "lightroom", "acrobat", "firefly", "illustrator",
+    "indesign", "premiere", "express", "creativecloud", "creative",
+}
+
+ADOBE_COMPATIBILITY = """## CodePilot compatibility — read this first
+
+The original Adobe workflow below assumes Adobe MCP tools (`adobe_mandatory_init`, `pdf_*`, `image_*`, `asset_*`, `boards_*`, `font_*`, `video_*`, `ToolSearch`, `AskUserQuestion`, widgets). CodePilot does **not** have those tools, so do not call them and do not claim to have used them.
+
+Use this fallback instead:
+1. Ask the user to attach the files or give public HTTPS links. Never invent file names, asset IDs or results.
+2. Do what CodePilot can actually do: `WEB_SEARCH` / `FIRECRAWL_CRAWL_V2` for research and docs, image understanding for attached images, `GENERATE_IMAGE` for new images, and `EXEC_IN_SANDBOX` only if it is configured.
+3. For Adobe-only operations, give clear step-by-step instructions for the relevant Adobe app (Photoshop, Acrobat, Express, Firefly, Lightroom, etc.) that the user can perform, or a Python script they can run locally. Say plainly which step could not be performed here.
+4. When a bundled script exists, list its path from "Bundled resources" and note that it needs Python with the stated dependencies (for example Pillow / numpy) and a working sandbox.
+5. If the user says an Adobe connector is configured in CodePilot, prefer the original tool steps below; otherwise always follow this fallback.
+
+The original Adobe instructions follow unchanged for reference.
+
+---
+
+"""
+
 STOPWORDS = {
     "a", "an", "and", "are", "as", "at", "be", "by", "can", "do", "for",
     "from", "get", "how", "in", "into", "is", "it", "its", "of", "on", "or",
@@ -49,6 +74,10 @@ def _parse_frontmatter(text: str) -> tuple[dict[str, str], str]:
     return props, body
 
 
+def _is_adobe(name: str) -> bool:
+    return name in {"adobe", "configure"} or name.startswith("adobe-")
+
+
 def load_skills() -> dict[str, dict[str, Any]]:
     """Discover and parse all bundled skills, keyed by name."""
     skills: dict[str, dict[str, Any]] = {}
@@ -68,12 +97,17 @@ def load_skills() -> dict[str, dict[str, Any]]:
             for p in sorted(path.parent.rglob("*"))
             if p.is_file() and p.name != "SKILL.md"
         ][:20]
+        if _is_adobe(name):
+            body = ADOBE_COMPATIBILITY + body
+        truncated = len(body) > MAX_BODY_CHARS
         skills[name] = {
             "name": name,
             "description": description,
-            "body": body[:MAX_BODY_CHARS],
+            "body": body[:MAX_BODY_CHARS]
+            + ("\n\n[Truncated — full instructions: " + str(path) + "]" if truncated else ""),
             "path": str(path),
             "resources": resources,
+            "adobe": _is_adobe(name),
         }
     return skills
 
@@ -89,7 +123,10 @@ def catalog() -> str:
     for skill in SKILLS.values():
         lines.append("<skill>")
         lines.append("<name>" + skill["name"] + "</name>")
-        lines.append("<description>" + skill["description"] + "</description>")
+        desc = skill["description"]
+        if skill.get("adobe"):
+            desc += " [Adobe connector optional; CodePilot falls back to guidance]"
+        lines.append("<description>" + desc + "</description>")
         lines.append("<location>" + skill["path"] + "</location>")
         lines.append("</skill>")
     lines.append("</available_skills>")
@@ -144,6 +181,8 @@ def match(message: str) -> str | None:
     best_name: str | None = None
     best_score = 0
     for name, skill in SKILLS.items():
+        if skill.get("adobe") and not (words & ADOBE_HINTS):
+            continue
         keywords = _tokens(name.replace("-", " ")) | _tokens(skill["description"])
         score = len(words & keywords)
         if score > best_score:
@@ -154,6 +193,10 @@ def match(message: str) -> str | None:
 def list_skills() -> list[dict[str, str]]:
     """Compact skill metadata for an API endpoint or UI."""
     return [
-        {"name": s["name"], "description": s["description"]}
+        {
+            "name": s["name"],
+            "description": s["description"],
+            "adobe": bool(s.get("adobe")),
+        }
         for s in SKILLS.values()
     ]
