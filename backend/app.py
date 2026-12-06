@@ -322,15 +322,18 @@ async def chat(req: ChatRequest):
                 "content": "Attached files:\n\n" + "\n\n".join(blocks),
             })
 
+    image_step_text = ""
     if req.images:
         notes = []
+        image_summaries = []
         for item in req.images[:3]:
             if len(item.data) > 8_000_000:
                 notes.append("**" + item.name + "**: image too large to analyze")
                 continue
             description = describe_image(item.data, item.mime, item.name)
-            yield step("Image " + item.name + ": " + description[:200])
             notes.append("**" + item.name + "**: " + description)
+            image_summaries.append("Image " + item.name + ": " + description[:200])
+        image_step_text = " | ".join(image_summaries)
         if notes:
             messages.append({
                 "role": "user",
@@ -368,6 +371,8 @@ async def chat(req: ChatRequest):
                 yield step("Reading " + str(len(req.attachments)) + " attached file(s)…")
             if req.images:
                 yield step("Analyzing " + str(len(req.images)) + " image(s)…")
+                if image_step_text:
+                    yield step(image_step_text)
             if memories:
                 yield step("Recalling saved memory…")
 
