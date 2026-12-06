@@ -28,6 +28,7 @@ try:
     from .tools import TOOL_DEFINITIONS, execute_tool
     from .agents import AGENTS, resolve_agent, tools_for
     from .vision import describe_image
+    from .skill_loader import SKILLS, get_skill as get_skill_text, instructions as skill_instructions, list_skills, match as match_skill
     from . import memory as memory_store
     from . import tasks as task_store
 except ImportError:
@@ -40,6 +41,7 @@ except ImportError:
     from tools import TOOL_DEFINITIONS, execute_tool
     from agents import AGENTS, resolve_agent, tools_for
     from vision import describe_image
+    from skill_loader import SKILLS, get_skill as get_skill_text, instructions as skill_instructions, list_skills, match as match_skill
     import memory as memory_store
     import tasks as task_store
 
@@ -267,6 +269,12 @@ def list_agents() -> dict[str, Any]:
     }
 
 
+@app.get("/api/skills")
+def list_skills_route() -> dict[str, Any]:
+    """Expose bundled Agent Skills for clients that want to show them."""
+    return {"skills": list_skills()}
+
+
 @app.get("/api/providers")
 def providers() -> dict[str, dict[str, object]]:
     """Describe providers so the UI can build its selectors and key fields."""
@@ -308,6 +316,11 @@ async def chat(req: ChatRequest):
     memories = memory_store.get_facts()
     if memories:
         system += "\n\nFacts to remember about the user:\n- " + "\n- ".join(memories[-20:])
+    skill_name = match_skill(user_text) if req.use_tools else None
+    if req.use_tools:
+        system += skill_instructions()
+        if skill_name:
+            system += "\n\nPreloaded skill (" + skill_name + "):\n" + get_skill_text(skill_name)
     messages = [{"role": "system", "content": system}]
     messages.extend(m.model_dump() for m in req.messages)
 
@@ -367,6 +380,8 @@ async def chat(req: ChatRequest):
                 ("Orchestrator picked " if req.agent == "auto" else "Using ")
                 + agent["emoji"] + " " + agent["name"] + "…"
             )
+            if skill_name:
+                yield step("Using skill " + skill_name + "…")
             if req.attachments:
                 yield step("Reading " + str(len(req.attachments)) + " attached file(s)…")
             if req.images:
@@ -377,7 +392,7 @@ async def chat(req: ChatRequest):
                 yield step("Recalling saved memory…")
 
             # Optional tool-decision step for OpenAI-compatible providers.
-            if req.use_tools and cfg["format"] == "openai" and composio_configured():
+            if req.use_tools and cfg["format"] == "openai" and (composio_configured() or bool(SKILLS)):
                 yield step("Checking which tools can help…")
                 decision = await call_openai(
                     cfg, messages, model, api_key, req.temperature,

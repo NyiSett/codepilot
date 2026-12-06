@@ -18,7 +18,34 @@ from composio_integration import get_session
 from web_search import as_json as web_search_json
 from memory import add_fact
 
+try:
+    from .skill_loader import SKILLS, get_skill
+except ImportError:
+    from skill_loader import SKILLS, get_skill
+
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
+    {
+        "type": "function",
+        "function": {
+            "name": "LOAD_SKILL",
+            "description": (
+                "Load the full instructions for a named Agent Skill. Skills and "
+                "their descriptions are listed in the <available_skills> block "
+                "of the system prompt. Call this before answering when a task "
+                "matches a skill's description, then follow those instructions."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Exact skill name, e.g. code-review.",
+                    },
+                },
+                "required": ["name"],
+            },
+        },
+    },
     {
         "type": "function",
         "function": {
@@ -187,6 +214,9 @@ def _dump(value: Any) -> Any:
 def execute_tool(name: str, arguments: dict[str, Any]) -> str:
     """Run one Composio catalog tool and return a compact JSON string."""
     try:
+        if name == "LOAD_SKILL":
+            return get_skill(str((arguments or {}).get("name", "")))
+
         if name == "MEMORY_SAVE":
             facts = add_fact(str((arguments or {}).get("fact", "")))
             return json.dumps({"saved": True, "facts": facts}, ensure_ascii=False)
