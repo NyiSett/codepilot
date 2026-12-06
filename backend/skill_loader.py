@@ -123,15 +123,15 @@ def catalog() -> str:
     for skill in SKILLS.values():
         lines.append("<skill>")
         lines.append("<name>" + skill["name"] + "</name>")
+        # No <location>: CodePilot activates by name via LOAD_SKILL, not file reads.
         desc = skill["description"]
         if skill.get("adobe"):
             desc += " [Adobe: fallback guidance]"
         # A short catalog keeps the system prompt within free-provider limits;
         # full descriptions stay available to keyword matching and LOAD_SKILL.
-        if len(desc) > 100:
-            desc = desc[:97].rsplit(" ", 1)[0] + "..."
+        if len(desc) > 80:
+            desc = desc[:77].rsplit(" ", 1)[0] + "..."
         lines.append("<description>" + desc + "</description>")
-        lines.append("<location>" + skill["path"] + "</location>")
         lines.append("</skill>")
     lines.append("</available_skills>")
     return "\n".join(lines)
