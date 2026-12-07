@@ -92,7 +92,7 @@ Setup: put the project key in `backend/.env.local` as `COMPOSIO_API_KEY=ak_...` 
 
 | Provider | Key required? | Notes |
 | --- | --- | --- |
-| **Pollinations** (default) | None | Works out of the box, OpenAI-compatible endpoint |
+| **Pollinations** (default) | None (key optional) | Works out of the box. Anonymous use is capped at 100 replies/day per server IP; set `POLLINATIONS_API_KEY` (free, from https://enter.pollinations.ai) to lift the cap |
 | **Groq** | Free key | Very fast; get one at https://console.groq.com/keys |
 | **Gemini** | Free key | Get one at https://aistudio.google.com/app/apikey |
 | **Ollama** | None | Fully local; install Ollama and pull a model |

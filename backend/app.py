@@ -301,7 +301,7 @@ def providers() -> dict[str, dict[str, object]]:
             "label": cfg["label"],
             "models": cfg["models"],
             "defaultModel": cfg["default_model"],
-            "needsKey": bool(env_key),
+            "needsKey": bool(env_key) and not cfg.get("key_optional"),
             "keyConfigured": bool(os.getenv(env_key)) if env_key else True,
         }
     return result
@@ -370,7 +370,7 @@ async def chat(req: ChatRequest):
             })
 
     api_key = req.apiKey or (os.getenv(cfg["key_env"]) if cfg["key_env"] else None)
-    if cfg["key_env"] and not api_key:
+    if cfg["key_env"] and not api_key and not cfg.get("key_optional"):
         return JSONResponse(
             {
                 "error": (

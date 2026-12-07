@@ -30,7 +30,11 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         # can be used without a code change.
         "models": ["openai-fast", "openai"],
         "default_model": "openai-fast",
-        "key_env": None,
+        # The anonymous tier works with no key (100 replies/day per IP). A free
+        # key from https://enter.pollinations.ai lifts that cap, so the key is
+        # optional rather than required.
+        "key_env": "POLLINATIONS_API_KEY",
+        "key_optional": True,
         "format": "openai",
     },
     "groq": {
@@ -72,6 +76,14 @@ async def _check(resp: httpx.Response) -> None:
         # directly raises ResponseNotRead, so consume it explicitly first.
         await resp.aread()
         body = resp.text[:600]
+        if "FREE_LIMIT" in body:
+            raise RuntimeError(
+                "Pollinations' anonymous free tier is out of replies for this "
+                "server IP (100 replies/day, resets at 00:00 UTC). Add a free "
+                "key from https://enter.pollinations.ai and set "
+                "POLLINATIONS_API_KEY on the server to remove the cap, or switch "
+                "provider in the sidebar."
+            )
         raise RuntimeError(f"Upstream returned HTTP {resp.status_code}: {body}")
 
 
