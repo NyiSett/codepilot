@@ -21,9 +21,11 @@ from memory import add_fact
 try:
     from .skill_loader import SKILLS, get_skill
     from .image_editor import edit as edit_image
+    from .estimate import estimate_task
 except ImportError:
     from skill_loader import SKILLS, get_skill
     from image_editor import edit as edit_image
+    from estimate import estimate_task
 
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
@@ -75,6 +77,45 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "public profile URL, followers and account details."
             ),
             "parameters": {"type": "object", "properties": {}, "required": []},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "ESTIMATE_TASK",
+            "description": (
+                "Estimate the effort for an AI-agent task using generic PERT "
+                "priors (agent-estimate v0.8). Returns optimistic, most likely "
+                "and pessimistic minutes, expected value, typical range, review "
+                "overhead and caveats. Never invent estimates yourself."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "description": {
+                        "type": "string",
+                        "description": "What the agent must do. Include scope and constraints.",
+                    },
+                    "task_type": {
+                        "type": "string",
+                        "enum": ["auto", "coding", "brainstorm", "research", "config", "documentation", "frontend", "app_dev"],
+                        "description": "Category; auto detects from the description.",
+                    },
+                    "size_tier": {
+                        "type": "string",
+                        "enum": ["xs", "s", "m", "l", "xl"],
+                        "description": "Optional override of the detected size tier.",
+                    },
+                    "review_mode": {
+                        "type": "string",
+                        "enum": ["none", "standard", "complex", "3-round"],
+                    },
+                    "spec_clarity": {"type": "number", "description": "0.3 clear spec, 1.0 normal, 1.3 vague."},
+                    "warm_context": {"type": "number", "description": "0.3 warm context, 1.0 cold, 1.15 new domain."},
+                    "agent_fit": {"type": "number", "description": "0.9 great fit, 1.0 normal, 1.2 poor fit."},
+                },
+                "required": ["description"],
+            },
         },
     },
     {
@@ -262,6 +303,9 @@ def execute_tool(
 
         if name == "EDIT_IMAGE":
             return json.dumps(edit_image(images, arguments or {}), ensure_ascii=False)
+
+        if name == "ESTIMATE_TASK":
+            return json.dumps(estimate_task(arguments or {}), ensure_ascii=False)
 
         if name == "MEMORY_SAVE":
             facts = add_fact(str((arguments or {}).get("fact", "")))
