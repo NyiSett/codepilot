@@ -33,6 +33,7 @@ try:
     from . import memory as memory_store
     from . import tasks as task_store
     from . import login_guard
+    from . import confirmations
 except ImportError:
     # Imported as top-level `app` (local uvicorn from the backend directory).
     from auth import COOKIE_NAME, SESSION_TTL, make_token, password_matches, token_is_valid, validate_config
@@ -48,6 +49,7 @@ except ImportError:
     import memory as memory_store
     import tasks as task_store
     import login_guard
+    import confirmations
 
 BACKEND = Path(__file__).resolve().parent
 ROOT = BACKEND.parent
@@ -190,6 +192,25 @@ def logout():
     response = JSONResponse({"ok": True})
     response.delete_cookie(COOKIE_NAME, path="/")
     return response
+
+
+class ToolConfirmRequest(BaseModel):
+    id: str
+    approve: bool = False
+
+
+@app.post("/api/tool/confirm")
+async def confirm_tool(payload: ToolConfirmRequest) -> Any:
+    """Record the user's answer to a pending EXEC_IN_SANDBOX request.
+
+    Async on purpose: the waiting future belongs to the chat stream's event
+    loop, so the answer has to be delivered on that same loop.
+    """
+    if not confirmations.resolve(payload.id, payload.approve):
+        return JSONResponse(
+            {"error": "This request is no longer waiting"}, status_code=404
+        )
+    return {"ok": True, "approved": payload.approve}
 
 
 def _jsonable(value: Any) -> Any:
@@ -459,6 +480,44 @@ async def chat(req: ChatRequest):
                             args = json.loads(fn.get("arguments") or "{}")
                         except json.JSONDecodeError:
                             args = {}
+                        approved = False
+                        if name == "EXEC_IN_SANDBOX":
+                            # Nothing runs on the user's machine until the person
+                            # in the browser approves this exact command.
+                            confirm_id, approval = confirmations.open_request()
+                            yield event({
+                                "type": "tool_confirm",
+                                "id": confirm_id,
+                                "tool": name,
+                                "command": str(args.get("command", "")),
+                                "timeout": int(confirmations.WAIT_SECONDS),
+                            })
+                            yield step("Waiting for your approval to run the command…")
+                            loop = asyncio.get_running_loop()
+                            deadline = loop.time() + confirmations.WAIT_SECONDS
+                            answer: bool | None = None
+                            while answer is None:
+                                remaining = deadline - loop.time()
+                                if remaining <= 0:
+                                    break
+                                answer = await confirmations.wait_for_decision(
+                                    confirm_id,
+                                    approval,
+                                    min(confirmations.PING_SECONDS, remaining),
+                                )
+                                if answer is None:
+                                    # Keeps the silent stream alive behind proxies.
+                                    yield ": keep-alive\n\n"
+                            if answer is None:
+                                confirmations.discard(confirm_id)
+                            approved = bool(answer)
+                            if not approved:
+                                yield event({
+                                    "type": "tool_result", "tool": name,
+                                    "result": "Not approved — the command was not run.",
+                                })
+                                continue
+                            yield step("Approved — running the command…")
                         yield step("Calling " + name + "…")
                         yield event({
                             "type": "tool_call", "tool": name, "arguments": args,
@@ -467,6 +526,7 @@ async def chat(req: ChatRequest):
                             name,
                             args,
                             [i.model_dump() for i in (req.images or [])],
+                            approved=approved,
                         )
                         yield step("Reading result from " + name + "…")
                         yield event({

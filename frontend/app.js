@@ -576,6 +576,8 @@ function handleSSEChunk(chunk, msg, contentEl) {
   } else if (event.type === "delta") {
     msg.content += event.text;
     updateBubble(contentEl, msg);
+  } else if (event.type === "tool_confirm") {
+    showToolConfirm(event, contentEl);
   } else if (event.type === "tool_call") {
     msg.content += "\n\n> 🔧 **Tool:** " + event.tool + " · " + JSON.stringify(event.arguments) + "\n";
     updateBubble(contentEl, msg);
@@ -586,6 +588,50 @@ function handleSSEChunk(chunk, msg, contentEl) {
     msg.content += "\n\n> **Error:** " + event.message;
     updateBubble(contentEl, msg);
   }
+}
+
+/* A sandbox command waits for this card: the backend holds the tool call until
+   the answer arrives, and treats silence as "no". */
+function showToolConfirm(event, contentEl) {
+  const body = contentEl.parentElement;
+  const card = document.createElement("div");
+  card.className = "confirm-card";
+  card.innerHTML =
+    '<div class="confirm-title">Run this command in the sandbox?</div>' +
+    '<pre class="confirm-cmd"></pre>' +
+    '<div class="confirm-actions">' +
+    '<button class="confirm-approve" type="button">Run command</button>' +
+    '<button class="confirm-deny" type="button">Deny</button>' +
+    "</div>";
+  card.querySelector(".confirm-cmd").textContent = event.command || "";
+  const actions = body.querySelector(".msg-actions");
+  if (actions) body.insertBefore(card, actions);
+  else body.appendChild(card);
+  scrollToBottom();
+
+  const answer = async (approve) => {
+    card.dataset.answered = "1";
+    card.classList.add(approve ? "approved" : "denied");
+    card.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+    const title = card.querySelector(".confirm-title");
+    try {
+      const res = await fetch("/api/tool/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: event.id, approve: approve }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: res.statusText }));
+        throw new Error(err.error || "Request failed with status " + res.status);
+      }
+      title.textContent = approve ? "Command approved" : "Command denied";
+    } catch (err) {
+      title.textContent = "Could not send your answer: " + err.message;
+    }
+  };
+
+  card.querySelector(".confirm-approve").addEventListener("click", () => answer(true));
+  card.querySelector(".confirm-deny").addEventListener("click", () => answer(false));
 }
 
 async function send() {
@@ -670,6 +716,12 @@ async function streamAssistant() {
     els.statusDot.className = "status-dot err";
   } finally {
     setStreaming(false);
+    els.messages.querySelectorAll(".confirm-card:not([data-answered])").forEach((card) => {
+      card.dataset.answered = "1";
+      card.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+      card.querySelector(".confirm-title").textContent =
+        "No answer sent — the command was not run";
+    });
     updateBubble(lastContent, assistantMsg);
     state.attachments = [];
     state.images = [];
