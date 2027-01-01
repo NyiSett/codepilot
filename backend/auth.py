@@ -35,6 +35,19 @@ def _password() -> str:
     return value
 
 
+REQUIRED_ENV = ("CODEPILOT_PASSWORD", "CODEPILOT_SECRET")
+
+
+def validate_config() -> None:
+    """Fail at startup with one clear message instead of a 500 on first login."""
+    missing = [name for name in REQUIRED_ENV if not os.getenv(name)]
+    if missing:
+        raise RuntimeError(
+            "Missing required environment variable(s): " + ", ".join(missing)
+            + ". Set them in backend/.env (copy .env.example) and restart the server."
+        )
+
+
 def password_matches(candidate: str) -> bool:
     return hmac.compare_digest(candidate, _password())
 

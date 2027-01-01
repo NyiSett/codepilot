@@ -322,13 +322,31 @@ def execute_tool(
                         "OpenShell SSH alias."
                     )
                 }, ensure_ascii=False)
+            token = os.getenv("SANDBOX_BRIDGE_TOKEN", "").strip()
+            if not token:
+                return json.dumps({
+                    "error": (
+                        "Refusing to run commands: SANDBOX_BRIDGE_TOKEN is not set. "
+                        "An unauthenticated bridge lets anything that reaches it run "
+                        "shell commands on the host."
+                    )
+                }, ensure_ascii=False)
+            if not (
+                bridge.startswith("https://")
+                or bridge.startswith("http://127.0.0.1")
+                or bridge.startswith("http://localhost")
+            ):
+                return json.dumps({
+                    "error": (
+                        "SANDBOX_BRIDGE_URL must use https:// (plain http:// is only "
+                        "accepted for loopback) so the bridge token is never sent in "
+                        "clear text."
+                    )
+                }, ensure_ascii=False)
             command = str((arguments or {}).get("command", "")).strip()
             if not command:
                 return json.dumps({"error": "command is required"}, ensure_ascii=False)
-            headers = {}
-            token = os.getenv("SANDBOX_BRIDGE_TOKEN", "")
-            if token:
-                headers["Authorization"] = "Bearer " + token
+            headers = {"Authorization": "Bearer " + token}
             response = httpx.post(
                 bridge.rstrip("/") + "/exec",
                 json={"command": command},
