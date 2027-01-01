@@ -295,8 +295,13 @@ def execute_tool(
     name: str,
     arguments: dict[str, Any],
     images: list[dict[str, Any]] | None = None,
+    approved: bool = False,
 ) -> str:
-    """Run one tool and return a compact JSON string."""
+    """Run one tool and return a compact JSON string.
+
+    `approved` is set only by the chat stream, after the person in the browser
+    confirmed the exact call. Tools that touch the user's machine require it.
+    """
     try:
         if name == "LOAD_SKILL":
             return get_skill(str((arguments or {}).get("name", "")))
@@ -312,6 +317,12 @@ def execute_tool(
             return json.dumps({"saved": True, "facts": facts}, ensure_ascii=False)
 
         if name == "EXEC_IN_SANDBOX":
+            if not approved:
+                return json.dumps({
+                    "error": (
+                        "Refusing to run: the command was not approved in the chat UI."
+                    )
+                }, ensure_ascii=False)
             bridge = os.getenv("SANDBOX_BRIDGE_URL", "").strip()
             if not bridge:
                 return json.dumps({
@@ -322,13 +333,31 @@ def execute_tool(
                         "OpenShell SSH alias."
                     )
                 }, ensure_ascii=False)
+            token = os.getenv("SANDBOX_BRIDGE_TOKEN", "").strip()
+            if not token:
+                return json.dumps({
+                    "error": (
+                        "Refusing to run commands: SANDBOX_BRIDGE_TOKEN is not set. "
+                        "An unauthenticated bridge lets anything that reaches it run "
+                        "shell commands on the host."
+                    )
+                }, ensure_ascii=False)
+            if not (
+                bridge.startswith("https://")
+                or bridge.startswith("http://127.0.0.1")
+                or bridge.startswith("http://localhost")
+            ):
+                return json.dumps({
+                    "error": (
+                        "SANDBOX_BRIDGE_URL must use https:// (plain http:// is only "
+                        "accepted for loopback) so the bridge token is never sent in "
+                        "clear text."
+                    )
+                }, ensure_ascii=False)
             command = str((arguments or {}).get("command", "")).strip()
             if not command:
                 return json.dumps({"error": "command is required"}, ensure_ascii=False)
-            headers = {}
-            token = os.getenv("SANDBOX_BRIDGE_TOKEN", "")
-            if token:
-                headers["Authorization"] = "Bearer " + token
+            headers = {"Authorization": "Bearer " + token}
             response = httpx.post(
                 bridge.rstrip("/") + "/exec",
                 json={"command": command},

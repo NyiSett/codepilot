@@ -424,6 +424,30 @@ input[type="range"] {
 .regen-btn:hover { color: var(--accent); border-color: var(--accent); }
 .app.streaming .regen-btn { display: none; }
 
+/* Sandbox command approval card */
+.confirm-card {
+  margin-top: 10px; padding: 12px 14px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-left: 3px solid var(--accent); border-radius: 8px;
+}
+.confirm-card.denied { border-left-color: var(--danger); }
+.confirm-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.confirm-cmd {
+  margin: 0 0 10px; padding: 8px 10px;
+  background: var(--bg); border: 1px solid var(--border-soft);
+  border-radius: 6px; font-size: 12px; color: var(--text);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.confirm-actions { display: flex; gap: 8px; }
+.confirm-actions button {
+  border-radius: 6px; font-size: 12px; padding: 6px 14px;
+  cursor: pointer; border: 1px solid var(--border);
+  background: transparent; color: var(--text);
+}
+.confirm-approve { background: var(--accent); border-color: var(--accent); color: #0b0f14; font-weight: 600; }
+.confirm-deny:hover { color: var(--danger); border-color: var(--danger); }
+.confirm-actions button:disabled { opacity: .45; cursor: not-allowed; }
+
 /* Composer */
 .composer-wrap { flex-shrink: 0; padding: 12px max(20px, calc((100% - 900px) / 2)) 18px; background: linear-gradient(to top, var(--bg) 70%, transparent); }
 .composer {

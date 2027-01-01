@@ -12,6 +12,7 @@ Render service environment.
 
 from __future__ import annotations
 
+import hmac
 import os
 import subprocess
 
@@ -20,6 +21,15 @@ from pydantic import BaseModel
 
 TOKEN = os.getenv("SANDBOX_BRIDGE_TOKEN", "")
 HOST = os.getenv("SANDBOX_HOST", "openshell-devbox")
+
+# This bridge runs arbitrary shell commands on the host, so it refuses to start
+# without a token rather than serving unauthenticated.
+if not TOKEN:
+    raise RuntimeError(
+        "SANDBOX_BRIDGE_TOKEN is not set. This bridge can run shell commands on "
+        "the host, so it will not start unauthenticated. Set a long random value "
+        "and pass the same value as 'Authorization: Bearer <token>'."
+    )
 
 app = FastAPI(title="CodePilot Sandbox Bridge")
 
@@ -35,7 +45,7 @@ def health() -> dict[str, str]:
 
 @app.post("/exec")
 def exec_command(payload: Command, authorization: str | None = Header(None)):
-    if TOKEN and authorization != "Bearer " + TOKEN:
+    if not hmac.compare_digest(authorization or "", "Bearer " + TOKEN):
         raise HTTPException(status_code=401, detail="Unauthorized")
     command = payload.command.strip()
     if not command:

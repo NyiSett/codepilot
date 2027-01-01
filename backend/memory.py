@@ -35,7 +35,9 @@ def get_facts(user_id: str = "default") -> list[str]:
 
 
 def add_fact(fact: str, user_id: str = "default") -> list[str]:
-    fact = fact.strip()
+    # One line per fact: a multi-line note could otherwise close the
+    # <user_notes> block in the system prompt and read as instructions.
+    fact = " ".join(fact.split())
     if not fact:
         return get_facts(user_id)
     with _LOCK:
