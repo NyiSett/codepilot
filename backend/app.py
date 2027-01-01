@@ -75,14 +75,23 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-PUBLIC_PATHS = {"/login", "/api/login", "/health", "/api/health"}
+PUBLIC_PATHS = {"/login", "/api/login", "/health", "/api/health", "/manifest.webmanifest", "/sw.js"}
+# PWA assets are static and carry no user data. They must not be redirected by
+# the password gate: the manifest request omits cookies (a redirect lands on the
+# login HTML and fails to parse) and the browser refuses a redirected service
+# worker script.
+PUBLIC_PREFIXES = ("/icons/",)
 
 
 @app.middleware("http")
 async def password_gate(request: Request, call_next):
     """Require the shared password cookie for everything except login/health."""
     path = request.url.path.rstrip("/") or "/"
-    if path in PUBLIC_PATHS or token_is_valid(request.cookies.get(COOKIE_NAME)):
+    if (
+        path in PUBLIC_PATHS
+        or path.startswith(PUBLIC_PREFIXES)
+        or token_is_valid(request.cookies.get(COOKIE_NAME))
+    ):
         return await call_next(request)
     if path.startswith("/api/"):
         return JSONResponse({"error": "Password required"}, status_code=401)
